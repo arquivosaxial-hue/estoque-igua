@@ -60,6 +60,10 @@ Para testar no computador: `python -m http.server 5520` nesta pasta e abrir http
 - Não trava a retirada: sem foto, o app pede o motivo (não autorizou / câmera não abriu) e registra.
 - Foto em `retiradas/<id>-foto.jpg` no mesmo bucket privado das rubricas; aparece no detalhe da retirada.
 
+## E-mail (esqueci minha senha)
+- Resend, domínio próprio do app: `estoque-axial.frentedigital.app.br` (verificado em 02/12/2026; DNS no Cloudflare, somente DNS).
+- Supabase → Authentication → Emails → SMTP: `smtp.resend.com`, porta 465, usuário `resend`, senha = API Key do Resend (Sending access), remetente `nao-responda@estoque-axial.frentedigital.app.br`.
+
 ## Publicar uma mudança
 Trocar `APP_VERSION` no `index.html` **e** `VERSION` no `sw.js` pelo mesmo número (o workflow "Conferir versão" fica vermelho se esquecer).
 
