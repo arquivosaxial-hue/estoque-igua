@@ -3,6 +3,8 @@
 App de retirada de material com rubrica e controle do almoxarifado do contrato Iguá (CC 39 no Sienge).
 Mesmo molde dos outros apps: um `index.html` só, Supabase, GitHub Pages.
 
+**No ar:** https://estoque.frentedigital.app.br (repo `arquivosaxial-hue/estoque-igua`, HTTPS forçado).
+
 - **Almoxarife (Ricardo):** nova retirada (colaborador → materiais → rubrica na tela), histórico, impressão do Reg. 7.5.5 01, estoque, painel.
 - **Administrador:** tudo isso + efetivo (importa planilha do RH), materiais (categoria, mínimo), usuários.
 - **Sem internet:** a retirada assinada fica guardada no aparelho e sobe sozinha quando o sinal volta.
@@ -23,7 +25,7 @@ Para testar no computador: `python -m http.server 5520` nesta pasta e abrir http
 5. Criar o usuário do Ricardo do mesmo jeito. Todo usuário novo nasce como almoxarife **bloqueado**; o admin libera no app (Usuários → Editar → Ativo).
 6. **Authentication → Sign In / Providers**: desligar *Allow new users to sign up* (só o admin cria usuários).
 
-> Feito em 02/12/2026 no projeto `ghnmmgnpnxisjsjjimul`: 01 e 03 rodados, Benedito admin, Ricardo almoxarife.
+> Feito em 02/12/2026 no projeto `ghnmmgnpnxisjsjjimul`: 01 e 03 rodados, Benedito admin, Ricardo almoxarife. Site URL = https://estoque.frentedigital.app.br.
 7. **Authentication → URL Configuration → Site URL**: o endereço do app (ex.: `https://estoque.frentedigital.app.br`).
 8. **Project Settings → API Keys**: copiar a URL e a **Publishable key** (`sb_publishable_…`) para o topo do `index.html` (`SUPABASE_URL` e `SUPABASE_KEY`). Nunca a secret/service_role.
 
