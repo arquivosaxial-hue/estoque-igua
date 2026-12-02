@@ -1,0 +1,53 @@
+# Estoque Iguá — Construtora Axial
+
+App de retirada de material com rubrica e controle do almoxarifado do contrato Iguá (CC 39 no Sienge).
+Mesmo molde dos outros apps: um `index.html` só, Supabase, GitHub Pages.
+
+- **Almoxarife (Ricardo):** nova retirada (colaborador → materiais → rubrica na tela), histórico, impressão do Reg. 7.5.5 01, estoque, painel.
+- **Administrador:** tudo isso + efetivo (importa planilha do RH), materiais (categoria, mínimo), usuários.
+- **Sem internet:** a retirada assinada fica guardada no aparelho e sobe sozinha quando o sinal volta.
+- **Sienge:** a baixa (movimento tipo 99, documento REQ) será feita por uma rotina no computador do escritório (fase 3). A senha do Sienge nunca vai para o app.
+
+Sem a URL do Supabase configurada o app abre em **modo demonstração** (dados só no aparelho; logins `admin` e `ricardo`, senha `demo1234`).
+Para testar no computador: `python -m http.server 5520` nesta pasta e abrir http://localhost:5520.
+
+## Instalação (uma vez)
+
+### 1. Supabase
+1. Criar o projeto (região São Paulo). Guardar a senha do banco em lugar seguro.
+2. **SQL Editor → New query**: colar e rodar, nesta ordem:
+   - `sql/01-estrutura.sql` (tabelas, regras de acesso, bucket privado de rubricas)
+   - `sql/03-materiais.sql` (271 materiais vindos do Sienge, com código)
+3. **Authentication → Users → Add user**: criar o seu usuário (e-mail + senha, marcar *Auto Confirm User*).
+4. Rodar `sql/02-primeiro-admin.sql` trocando o e-mail pelo seu.
+5. Criar o usuário do Ricardo do mesmo jeito. Todo usuário novo nasce como almoxarife **bloqueado**; o admin libera no app (Usuários → Editar → Ativo).
+6. **Authentication → Sign In / Providers**: desligar *Allow new users to sign up* (só o admin cria usuários).
+
+> Feito em 02/12/2026 no projeto `ghnmmgnpnxisjsjjimul`: 01 e 03 rodados, Benedito admin, Ricardo almoxarife.
+7. **Authentication → URL Configuration → Site URL**: o endereço do app (ex.: `https://estoque.frentedigital.app.br`).
+8. **Project Settings → API Keys**: copiar a URL e a **Publishable key** (`sb_publishable_…`) para o topo do `index.html` (`SUPABASE_URL` e `SUPABASE_KEY`). Nunca a secret/service_role.
+
+### 2. GitHub (conta arquivosaxial-hue)
+1. Criar o repositório `estoque-igua` e subir esta pasta.
+2. **Settings → Pages → Source: GitHub Actions**.
+3. **Settings → Secrets and variables → Actions**: secrets `SUPABASE_URL` e `SUPABASE_ANON_KEY` (a publishable) para o keepalive; variável `SITE_URL` para conferir a versão no ar.
+4. Domínio: CNAME `estoque` → `arquivosaxial-hue.github.io` no Cloudflare (nuvem cinza) e **Settings → Pages → Custom domain**.
+
+### 3. Primeiro uso
+1. Entrar como admin → **Efetivo** → importar a planilha do RH.
+2. **Materiais** → revisar categorias e marcar *Aplicação direta* o que não passa pelo almoxarifado; definir estoque mínimo dos principais.
+3. Ricardo entra no celular/tablet → **Minha rubrica** → desenha uma vez.
+
+## Publicar uma mudança
+Trocar `APP_VERSION` no `index.html` **e** `VERSION` no `sw.js` pelo mesmo número (o workflow "Conferir versão" fica vermelho se esquecer).
+
+## Arquivos
+- `index.html`, `sw.js`, `manifest.json`, `logo.png`, `icon-*.png`: o app (só estes vão para o ar).
+- `sql/`: banco. `scripts/gerar_materiais_sql.py` regenera o `03` a partir de `dados/materiais_sienge.json`.
+- `.github/workflows/`: publicar, keepalive (3x/dia), conferir versão.
+
+## Fases
+1. ✅ App base, efetivo, retirada com rubrica, impressão Reg. 7.5.5, painel inicial.
+2. Leitura automática do Sienge: saldo do CC 39, entradas por NF, catálogo.
+3. Baixa automática no Sienge (`POST /stock-movements`, tipo 99) por tarefa agendada — depois de acertar o saldo do CC 39, que hoje tem 226 entradas e nenhuma saída.
+4. Ficha de EPI por colaborador, empréstimo de ferramentas, inventário rotativo.

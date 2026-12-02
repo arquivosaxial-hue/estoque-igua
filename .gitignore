@@ -1,0 +1,10 @@
+backup/
+__pycache__/
+.DS_Store
+Thumbs.db
+.env
+*.env
+
+# dados do Sienge (saldo e custo da empresa): ficam só neste computador
+dados/
+sql/03-materiais.sql

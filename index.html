@@ -1,0 +1,1401 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Estoque Iguá · Construtora Axial</title>
+<meta name="description" content="Controle de estoque e retirada de material do contrato Iguá — Construtora Axial">
+<meta name="theme-color" content="#0b6b4f">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+<style>
+:root{
+  --axial:#0b6b4f; --axial-d:#084d39; --axial-claro:#3c9a7a; --axial-bg:#e6f3ee;
+  --ambar:#c6701a; --ambar-bg:#fdf1e3;
+  --texto:#1f2a2e; --suave:#5c6a6e; --borda:#d8dfdc; --fundo:#f4f1e9; --card:#fff;
+  --verde:#2e9e5b; --verde-bg:#e6f5ec;
+  --vermelho:#cf3b3b; --vermelho-bg:#fdeaea;
+  --amarelo:#b98200; --amarelo-bg:#fdf5e1;
+  --azul:#1B7BB8; --azul-bg:#e8f2fa;
+  --raio:14px;
+  --sombra:0 1px 2px rgba(16,40,30,.06),0 4px 14px rgba(16,40,30,.07);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--fundo);color:var(--texto);
+  font-size:16px;line-height:1.45;-webkit-tap-highlight-color:transparent;min-height:100vh}
+button,input,select,textarea{font:inherit;color:inherit}
+h1,h2,h3{line-height:1.2;margin:0}
+.ico{width:22px;height:22px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+[hidden]{display:none!important}
+
+.topo{position:sticky;top:0;z-index:20;background:var(--axial-d);color:#fff;
+  padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:10px;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.topo .titulo{flex:1;min-width:0}
+.topo .titulo b{display:block;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topo .titulo small{opacity:.8;font-size:13px}
+.topo button{background:rgba(255,255,255,.14);border:0;color:#fff;border-radius:10px;padding:8px 10px;display:inline-flex;gap:6px;align-items:center;cursor:pointer;font-size:14px}
+.topo button:hover{background:rgba(255,255,255,.24)}
+.pagina{max-width:760px;margin:0 auto;padding:16px 16px 48px}
+.pagina.larga{max-width:1180px}
+.demo{background:var(--amarelo-bg);color:#6b4b00;font-size:13px;padding:8px 16px;text-align:center;border-bottom:1px solid #f0dca6}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:12px;padding:12px 18px;
+  background:var(--axial);color:#fff;font-weight:600;cursor:pointer;text-decoration:none;min-height:48px}
+.btn:hover{background:var(--axial-d)}
+.btn:disabled{opacity:.6;cursor:wait}
+.btn.sec{background:#fff;color:var(--axial-d);border:1.5px solid var(--borda)}
+.btn.sec:hover{border-color:var(--axial-claro);background:var(--axial-bg)}
+.btn.perigo{background:var(--vermelho)}
+.btn.ambar{background:var(--ambar)}
+.btn.bloco{width:100%}
+.btn.peq{min-height:38px;padding:8px 12px;font-size:14px;border-radius:10px}
+.link{background:none;border:0;color:var(--axial-d);text-decoration:underline;cursor:pointer;padding:4px}
+.linha-btns{display:flex;gap:10px;flex-wrap:wrap}
+.linha-btns>.btn{flex:1 1 auto}
+
+.inicio{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px 16px;
+  background:linear-gradient(180deg,#fff 0%,#f1f6f3 60%,#e2eee8 100%)}
+.inicio img.logo{width:min(300px,78vw);height:auto;mix-blend-mode:multiply}
+.inicio h1{font-size:26px;color:var(--axial-d);margin-top:16px;text-align:center}
+.inicio p.sub{color:var(--suave);margin:6px 0 22px;text-align:center}
+.versao{color:var(--suave);font-size:12px;margin-top:24px;text-align:center}
+
+.card{background:var(--card);border-radius:var(--raio);box-shadow:var(--sombra);padding:18px;margin-bottom:14px}
+.card h2{font-size:18px;color:var(--axial-d);margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.card h3{font-size:15px;color:var(--axial-d);margin:0 0 8px}
+.campo{margin-bottom:14px}
+.campo:last-child{margin-bottom:0}
+.campo>label,.rotulo{display:block;font-weight:600;font-size:14px;margin-bottom:6px;color:#34414c}
+.dica{font-size:13px;color:var(--suave);margin-top:4px}
+input[type=text],input[type=number],input[type=password],input[type=search],input[type=email],input[type=date],select,textarea{
+  width:100%;border:1.5px solid var(--borda);border-radius:10px;padding:11px 12px;background:#fff;min-height:46px;font-size:16px}
+textarea{min-height:70px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);box-shadow:0 0 0 3px rgba(11,107,79,.15)}
+.duas{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tres{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+@media (max-width:560px){.duas,.tres{grid-template-columns:1fr}}
+.alerta{border-radius:12px;padding:12px 14px;margin-bottom:14px;display:flex;gap:10px;align-items:flex-start;font-size:14px}
+.alerta.vermelho{background:var(--vermelho-bg);color:#8a1f1f;border:1px solid #f3c2c2}
+.alerta.amarelo{background:var(--amarelo-bg);color:#6b4b00;border:1px solid #f0dca6}
+.alerta.verde{background:var(--axial-bg);color:var(--axial-d);border:1px solid #bfdccf}
+
+.ola{margin:6px 0 16px}
+.ola h1{font-size:22px;color:var(--axial-d)}
+.ola p{margin:4px 0 0;color:var(--suave)}
+.acoes{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+.acao{display:flex;gap:14px;align-items:center;border:0;border-radius:18px;padding:18px;background:#fff;box-shadow:var(--sombra);cursor:pointer;text-align:left;border-left:6px solid var(--cor,var(--axial))}
+.acao:active{transform:scale(.99)}
+.acao .bolha{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;background:var(--cor-bg,var(--axial-bg));color:var(--cor,var(--axial));flex:none}
+.acao .bolha .ico{width:28px;height:28px}
+.acao b{display:block;font-size:18px;color:var(--axial-d)}
+.acao small{color:var(--suave);font-size:13px}
+.acao.grande{grid-column:1/-1;padding:24px}
+.acao.grande b{font-size:22px}
+
+.lista{display:grid;gap:8px}
+.linha{display:flex;gap:12px;align-items:center;background:#fff;border-radius:12px;padding:12px 14px;box-shadow:var(--sombra);text-align:left;border:0;width:100%;cursor:pointer}
+.linha:hover{background:#fbfdfc}
+.linha .meio{flex:1;min-width:0}
+.linha .meio b{display:block;color:var(--axial-d);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.linha .meio small{color:var(--suave);font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.linha .lado{text-align:right;font-size:13px;color:var(--suave);flex:none}
+.avatar{width:42px;height:42px;border-radius:50%;background:var(--axial-bg);color:var(--axial-d);display:grid;place-items:center;font-weight:800;flex:none;font-size:15px}
+.selo{display:inline-block;font-size:12px;font-weight:700;padding:3px 8px;border-radius:999px;white-space:nowrap}
+.selo.pendente{background:var(--amarelo-bg);color:#6b4b00}
+.selo.lancada{background:var(--verde-bg);color:#1d6b3d}
+.selo.erro{background:var(--vermelho-bg);color:#8a1f1f}
+.selo.nao_lancar,.selo.cinza{background:#eef0f2;color:#4a5560}
+.selo.EPI{background:var(--azul-bg);color:#155F8F}
+.selo.Ferramenta{background:#efe9fb;color:#5b3fa0}
+.selo.Consumo{background:var(--axial-bg);color:var(--axial-d)}
+.selo.Aplicação.direta{background:#eef0f2;color:#4a5560}
+.vazio{text-align:center;color:var(--suave);padding:30px}
+
+.passos{display:flex;gap:6px;margin-bottom:14px}
+.passos span{flex:1;height:6px;border-radius:3px;background:#dfe5e2}
+.passos span.on{background:var(--axial)}
+.escolhido{display:flex;gap:12px;align-items:center;background:var(--axial-bg);border-radius:12px;padding:12px 14px;margin-bottom:14px}
+.escolhido .meio{flex:1}
+.escolhido b{color:var(--axial-d)}
+.item-ret{display:flex;gap:10px;align-items:center;border:1.5px solid var(--borda);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:#fff}
+.item-ret .meio{flex:1;min-width:0}
+.item-ret .meio b{display:block;font-size:15px}
+.item-ret .meio small{color:var(--suave);font-size:12px}
+.qtd{display:flex;align-items:center;gap:4px;flex:none}
+.qtd button{width:38px;height:38px;border-radius:10px;border:1.5px solid var(--borda);background:#fff;font-size:20px;font-weight:700;cursor:pointer}
+.qtd input{width:70px;text-align:center;min-height:38px;padding:6px}
+.qtd small{font-size:12px;color:var(--suave);width:28px}
+@media (max-width:560px){.item-ret{flex-wrap:wrap}.item-ret .meio{flex-basis:100%}.item-ret .qtd{margin-left:auto}}
+.resultados{max-height:330px;overflow:auto;border:1.5px solid var(--borda);border-radius:12px;margin-top:8px;background:#fff}
+.resultados button{display:flex;width:100%;gap:10px;align-items:center;border:0;border-bottom:1px solid #eef1ef;background:#fff;padding:10px 12px;text-align:left;cursor:pointer}
+.resultados button:hover{background:var(--axial-bg)}
+.resultados button .meio{flex:1;min-width:0}
+.resultados button small{color:var(--suave);font-size:12px}
+
+.rubrica-box{border:2px dashed var(--axial-claro);border-radius:12px;background:#fff;position:relative;touch-action:none}
+.rubrica-box canvas{display:block;width:100%;height:220px;touch-action:none;cursor:crosshair}
+.rubrica-box .linha-ass{position:absolute;left:8%;right:8%;bottom:46px;border-top:1px solid #b9c6c0;pointer-events:none}
+.rubrica-box .rot{position:absolute;left:0;right:0;bottom:18px;text-align:center;color:#8a9893;font-size:13px;pointer-events:none}
+.resumo-ret{font-size:14px;background:#fafbfa;border-radius:10px;padding:10px 12px;margin-bottom:12px}
+.resumo-ret ul{margin:6px 0 0;padding-left:18px}
+
+.abas{display:flex;gap:6px;overflow-x:auto;margin:0 0 16px;padding-bottom:2px}
+.abas button{border:0;background:#fff;border-radius:10px;padding:10px 16px;font-weight:600;color:var(--suave);cursor:pointer;white-space:nowrap;box-shadow:var(--sombra)}
+.abas button.on{background:var(--axial-d);color:#fff}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:#fff;border-radius:var(--raio);box-shadow:var(--sombra);padding:14px 16px}
+.kpi small{display:block;color:var(--suave);font-size:13px}
+.kpi b{font-size:26px;color:var(--axial-d)}
+.kpi.ambar b{color:var(--ambar)}
+.filtros{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;margin-bottom:12px}
+@media (max-width:720px){.filtros{grid-template-columns:1fr 1fr}.filtros>:first-child{grid-column:1/-1}}
+.tabela{width:100%;border-collapse:collapse;font-size:14px}
+.tabela th,.tabela td{border-bottom:1px solid var(--borda);padding:8px 6px;text-align:left;vertical-align:middle}
+.tabela th{font-size:12px;color:var(--suave);text-transform:uppercase;letter-spacing:.03em}
+.tabela td.n,.tabela th.n{text-align:right;white-space:nowrap}
+.tabela tr.clica{cursor:pointer}
+.tabela tr.clica:hover td{background:#f7faf8}
+.rolar{overflow-x:auto}
+.barras{display:grid;gap:6px}
+.barra{display:grid;grid-template-columns:minmax(90px,38%) 1fr auto;gap:8px;align-items:center;font-size:13px}
+.barra .nome{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.barra .trilho{background:#edf1ef;border-radius:6px;height:14px;overflow:hidden}
+.barra .trilho i{display:block;height:100%;background:var(--axial);border-radius:6px}
+.barra .v{color:var(--suave);white-space:nowrap}
+.colunas{display:flex;align-items:flex-end;gap:6px;height:160px;padding-top:10px}
+.colunas div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:11px;color:var(--suave)}
+.colunas i{display:block;width:100%;max-width:44px;background:var(--axial);border-radius:6px 6px 0 0;min-height:2px}
+.colunas b{font-size:11px;color:var(--axial-d);font-weight:600}
+.grade2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:860px){.grade2{grid-template-columns:1fr}}
+.rub-mini{height:34px;max-width:120px;object-fit:contain;background:#fff;border:1px solid #eee;border-radius:4px}
+.alerta-min{color:var(--vermelho);font-weight:700}
+
+.fundo-modal{position:fixed;inset:0;background:rgba(10,30,22,.5);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+@media (min-width:640px){.fundo-modal{align-items:center}}
+.modal{background:#fff;width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
+@media (min-width:640px){.modal{border-radius:18px}}
+.modal h2{font-size:19px;color:var(--axial-d);margin-bottom:14px}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:70;display:grid;gap:8px;width:min(92vw,460px)}
+.t{background:#1f2a2e;color:#fff;border-radius:12px;padding:12px 16px;box-shadow:0 6px 24px rgba(0,0,0,.25);font-size:15px}
+.t.erro{background:#8a1f1f}
+.t.ok{background:#1d6b3d}
+.carregando{display:grid;place-items:center;min-height:60vh;color:var(--suave)}
+.giro{width:34px;height:34px;border:4px solid #cfe6dc;border-top-color:var(--axial);border-radius:50%;animation:giro 1s linear infinite;margin:0 auto 10px}
+@keyframes giro{to{transform:rotate(360deg)}}
+.sucesso{text-align:center;padding:36px 16px}
+.sucesso .bolha{width:88px;height:88px;border-radius:50%;background:var(--verde-bg);color:var(--verde);display:grid;place-items:center;margin:0 auto 18px}
+.sucesso .bolha .ico{width:48px;height:48px}
+.sucesso .numero{font-size:40px;font-weight:800;color:var(--axial-d);margin:10px 0}
+
+/* ---------- impressão: Reg. 7.5.5 01 — Requisição de Material */
+#impressao{display:none}
+@media print{
+  @page{size:A4 landscape;margin:8mm}
+  body{background:#fff}
+  body.imprimindo #app,body.imprimindo #toast,body.imprimindo #camada{display:none!important}
+  body.imprimindo #impressao{display:block}
+  .req{width:100%;border-collapse:collapse;font-family:Arial,Helvetica,sans-serif;font-size:9.5pt;color:#000}
+  .req th,.req td{border:1px solid #000;padding:3px 5px;vertical-align:middle}
+  .req thead th{background:#d9d9d9;font-weight:700;text-align:center;font-size:9pt}
+  .req .cab td{border:1px solid #000}
+  .req .cab .logo-cel{width:30%;text-align:center}
+  .req .cab .logo-cel img{height:16mm}
+  .req .cab .tit{font-size:15pt;font-weight:700;text-align:center}
+  .req .cab .reg{font-size:10pt;text-align:center}
+  .req tbody{break-inside:avoid}
+  .req td.c{text-align:center}
+  .req td.ass{text-align:center;height:13mm;width:14%}
+  .req td.ass img{max-height:12mm;max-width:100%}
+  .req tfoot td{font-size:9.5pt;padding:8px 6px;border:1px solid #000}
+  .req .obs{font-size:8pt;color:#333}
+  .req .cancel td{text-decoration:line-through;color:#777}
+}
+</style>
+</head>
+<body>
+<div id="app"><div class="carregando"><div><div class="giro"></div>Carregando…</div></div></div>
+<div id="toast"></div>
+<div id="camada"></div>
+<div id="impressao"></div>
+
+<script>
+// ============================================================
+//  ESTOQUE IGUÁ — Construtora Axial (contrato Iguá, CC 39 no Sienge)
+//  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
+//  (o GitHub confere — workflow "Conferir versão").
+// ============================================================
+const APP_VERSION = 'v0.1.0';
+const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
+const FUSO = 'America/Sao_Paulo';
+const CENTRO_CUSTO = 39;
+
+// Sem Supabase configurado → MODO DEMONSTRAÇÃO (dados só neste aparelho).
+const DEMO = /COLE_AQUI/.test(SUPABASE_URL + SUPABASE_KEY);
+
+// ------------------------------------------------------------ ícones
+const IC = {
+  caixa:'<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+  saida:'<path d="M12 3v12"/><path d="m8 11 4 4 4-4"/><path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4"/>',
+  lista:'<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>',
+  pessoas:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  grafico:'<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
+  caneta:'<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  chave:'<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/>',
+  sair:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
+  voltar:'<path d="m15 18-6-6 6-6"/>',
+  imprimir:'<polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/>',
+  x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  ok:'<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',
+  mais:'<path d="M5 12h14"/><path d="M12 5v14"/>',
+  upload:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>',
+  nuvem:'<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
+  baixar:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
+};
+const ico = (n, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ''}</svg>`;
+
+const CATEGORIAS = ['EPI', 'Ferramenta', 'Consumo', 'Aplicação direta'];
+const ST_SIENGE = { pendente: 'Baixa pendente', lancada: 'Baixado no Sienge', erro: 'Erro na baixa', nao_lancar: 'Não lançar' };
+
+// ------------------------------------------------------------ utilidades
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const novoId = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
+const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+const normNome = (s) => semAcento(s).replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+const normMatricula = (v) => { const s = String(v ?? '').trim(); const d = s.replace(/\D/g, ''); return d ? String(Number(d)) : s; };
+function iniciais(n) { return String(n || '?').trim().split(/\s+/).filter((p) => /^\p{L}/u.test(p) && p.length > 2).slice(0, 2).map((p) => p[0]).join('').toUpperCase() || '?'; }
+const fmtQ = (n) => Number(n || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+const fmtR = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+function fmtDataHora(iso) { return new Date(iso).toLocaleString('pt-BR', { timeZone: FUSO, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+function fmtData(iso) { return iso ? new Date(iso.length === 10 ? iso + 'T12:00:00Z' : iso).toLocaleDateString('pt-BR', { timeZone: FUSO }) : ''; }
+// "AAAA-MM-DD" de hoje / de N dias atrás, no fuso da obra
+function diaISO(deslocDias = 0) {
+  const d = new Date(Date.now() + deslocDias * 864e5);
+  return d.toLocaleDateString('en-CA', { timeZone: FUSO });
+}
+function toast(msg, ms = 3800, tipo = '') {
+  const t = document.createElement('div');
+  t.className = 't ' + tipo; t.textContent = msg;
+  $('#toast').appendChild(t);
+  if (ms) setTimeout(() => t.remove(), ms);
+}
+const dataURLparaBlob = async (u) => (await fetch(u)).blob();
+function traduzErro(e) {
+  const m = String(e?.message || e || '');
+  if (/invalid login credentials/i.test(m)) return 'E-mail ou senha incorretos.';
+  if (/banned/i.test(m)) return 'Este acesso está bloqueado. Fale com o administrador.';
+  if (/failed to fetch|networkerror|load failed|network/i.test(m)) return 'Sem conexão com a internet.';
+  if (/jwt|session/i.test(m)) return 'Sua sessão expirou. Entre novamente.';
+  return m || 'Erro inesperado.';
+}
+const ehErroDeRede = (e) => /failed to fetch|networkerror|load failed|network|timeout/i.test(String(e?.message || e || '')) || !navigator.onLine;
+
+// ============================================================
+//  CAMADA DE DADOS — Supabase (produção) ou Demo (localStorage)
+// ============================================================
+const SB = {
+  db: null,
+  iniciar() { this.db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY); },
+  async perfilAtual() {
+    const { data: { session } } = await this.db.auth.getSession();
+    if (!session) return null;
+    const { data, error } = await this.db.from('perfis').select('*').eq('id', session.user.id).maybeSingle();
+    if (error) throw error;
+    return data;
+  },
+  async entrar(email, senha) {
+    const { error } = await this.db.auth.signInWithPassword({ email: email.trim().toLowerCase(), password: senha });
+    if (error) throw error;
+    return this.perfilAtual();
+  },
+  async sair() { await this.db.auth.signOut(); },
+  async esqueciSenha(email) {
+    const { error } = await this.db.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    if (error) throw error;
+  },
+  async novaSenha(senha) { const { error } = await this.db.auth.updateUser({ password: senha }); if (error) throw error; },
+  async _tudo(tabela, ordem) {
+    const out = [];
+    for (let de = 0; ; de += 1000) {
+      const { data, error } = await this.db.from(tabela).select('*').order(ordem).range(de, de + 999);
+      if (error) throw error;
+      out.push(...data);
+      if (data.length < 1000) return out;
+    }
+  },
+  colaboradores() { return this._tudo('colaboradores', 'nome'); },
+  materiais() { return this._tudo('materiais', 'descricao'); },
+  async enviarRubrica(path, blob) {
+    const { error } = await this.db.storage.from('rubricas').upload(path, blob, { contentType: 'image/png', upsert: path.startsWith('perfis/') });
+    if (error && !/exists|duplicate/i.test(error.message)) throw error;
+    return path;
+  },
+  async urlsRubricas(paths) {
+    const uniq = [...new Set(paths.filter(Boolean))];
+    const m = {};
+    for (let i = 0; i < uniq.length; i += 200) {
+      const { data, error } = await this.db.storage.from('rubricas').createSignedUrls(uniq.slice(i, i + 200), 3600);
+      if (error) throw error;
+      data.forEach((d) => { if (d.signedUrl) m[d.path] = d.signedUrl; });
+    }
+    return m;
+  },
+  async registrarRetirada(p) {
+    const { data, error } = await this.db.rpc('registrar_retirada', { p });
+    if (error) throw error;
+    return data;
+  },
+  // filtros: {de, ate} (AAAA-MM-DD, inclusivos) ou {pendentes:true}
+  async retiradas(f = {}) {
+    let q = this.db.from('retiradas').select('*, retirada_itens(*)').order('criado_em', { ascending: false }).limit(5000);
+    if (f.de) q = q.gte('criado_em', `${f.de}T00:00:00-03:00`);
+    if (f.ate) q = q.lte('criado_em', `${f.ate}T23:59:59.999-03:00`);
+    if (f.pendentes) q = q.in('sienge_status', ['pendente', 'erro']).is('cancelada_em', null);
+    if (f.colaborador) q = q.eq('colaborador_id', f.colaborador);
+    const { data, error } = await q;
+    if (error) throw error;
+    return data.map((r) => ({ ...r, itens: (r.retirada_itens || []).sort((a, b) => a.ordem - b.ordem) }));
+  },
+  async cancelarRetirada(id, motivo) { const { error } = await this.db.rpc('cancelar_retirada', { p_id: id, p_motivo: motivo }); if (error) throw error; },
+  async salvarColaboradores(linhas) {
+    for (let i = 0; i < linhas.length; i += 500) {
+      const { error } = await this.db.from('colaboradores').upsert(linhas.slice(i, i + 500));
+      if (error) throw error;
+    }
+  },
+  async salvarMaterial(m) {
+    const q = m.id ? this.db.from('materiais').update(m).eq('id', m.id) : this.db.from('materiais').insert(m);
+    const { error } = await q;
+    if (error) throw error;
+  },
+  async usuarios() { const { data, error } = await this.db.from('perfis').select('*').order('nome'); if (error) throw error; return data; },
+  async salvarPerfil(id, campos) { const { error } = await this.db.from('perfis').update(campos).eq('id', id); if (error) throw error; },
+};
+
+// ---------- Demo: mesmo contrato, tudo no localStorage deste aparelho.
+const Demo = {
+  K: 'ei_demo_v1', d: null,
+  iniciar() {
+    try { this.d = JSON.parse(localStorage.getItem(this.K)); } catch { this.d = null; }
+    if (!this.d) { this.d = this.semente(); this.gravar(); }
+  },
+  gravar() { try { localStorage.setItem(this.K, JSON.stringify(this.d)); } catch { toast('O espaço do modo demonstração acabou.', 6000, 'erro'); } },
+  semente() {
+    const mats = [
+      [11254, 'ABAFADOR DE RUÍDO', 'un', 'EPI', 30, 22], [7238, 'LUVA DE PROTEÇÃO CONTRA AGENTES MECÂNICOS C.A 34861', 'un', 'EPI', 120, 8.5],
+      [5612, 'Avental de Raspa', 'un', 'EPI', 6, 31], [7548, 'BOTA CHUVA GALOCHA IMPERMEÁVEL - TAM 41', 'par', 'EPI', 8, 54],
+      [9001, 'Óculos de Proteção Escuro', 'un', 'EPI', 40, 6.9], [9002, 'Capacete de Segurança Aba Frontal', 'un', 'EPI', 25, 18],
+      [9003, 'Protetor Solar FPS 50 - 120g', 'un', 'EPI', 15, 29], [9004, 'Botina de Segurança - nº 42', 'par', 'EPI', 12, 79],
+      [7257, 'Carrinho De Mão Extraforte 65l Caçamba Reforçada Tramontina', 'un', 'Ferramenta', 5, 350],
+      [5557, 'Balde de Aço 15 Litros', 'un', 'Ferramenta', 15, 14], [9005, 'Pá Quadrada', 'un', 'Ferramenta', 10, 42],
+      [9006, 'Marreta 2kg c/ Cabo', 'un', 'Ferramenta', 6, 48], [9007, 'Trena de Aço 5 metros', 'un', 'Ferramenta', 8, 19],
+      [9008, 'Vassoura de pelo tipo Gari', 'un', 'Ferramenta', 20, 23], [9009, 'Enxada Larga 30cm com Cabo', 'un', 'Ferramenta', 7, 55],
+      [9010, 'Disco de Corte Piso P/ Makita', 'un', 'Consumo', 30, 12], [9011, 'Fita Zebrada Preta e Amarela 200 m', 'un', 'Consumo', 18, 27],
+      [5753, 'Asfalto Frio (Saco de 25Kg)', 'sc', 'Consumo', 800, 25], [1001, 'Cimento Portland CP III - 40 RS - 50KG', 'sc', 'Consumo', 1120, 30.27],
+      [6643, 'Bloco de Concreto Vedação Vazado 19x19x39cm', 'un', 'Consumo', 50, 5.1],
+      [6189, 'C.B.U.Q. (Concreto Betuminoso Usinado Quente)', 't', 'Aplicação direta', 326.6, 480],
+    ].map(([codigo_sienge, descricao, unidade, categoria, saldo, custo]) => ({
+      id: novoId(), codigo_sienge, descricao, unidade, categoria, almoxarifado: categoria !== 'Aplicação direta',
+      estoque_minimo: categoria === 'EPI' ? 10 : 2, saldo_sienge: saldo, custo_medio: custo, saldo_lido_em: new Date().toISOString(), ativo: true }));
+    const nomes = [['1201', 'ANTÔNIO CARLOS DA SILVA', 'SERVENTE'], ['1188', 'JOSÉ ROBERTO SOUZA', 'PEDREIRO'], ['1305', 'MARCOS VINÍCIUS LIMA', 'ENCARREGADO'],
+      ['1322', 'PAULO HENRIQUE ALVES', 'OPERADOR DE MÁQUINA'], ['1340', 'RAFAEL DOS SANTOS COSTA', 'SERVENTE'], ['1356', 'LUIZ FERNANDO PEREIRA', 'CALCETEIRO'],
+      ['1361', 'ANDERSON OLIVEIRA RAMOS', 'MOTORISTA'], ['1377', 'WELLINGTON BARBOSA', 'RASTELEIRO'], ['1390', 'FÁBIO NASCIMENTO', 'SERVENTE'], ['1402', 'CARLOS EDUARDO MENDES', 'PEDREIRO']];
+    const colaboradores = nomes.map(([matricula, nome, funcao]) => ({ id: novoId(), matricula, nome, funcao, situacao: 'ativo', admissao: null }));
+    const adm = { id: novoId(), nome: 'Administrador (demo)', email: 'admin@demo', senha: 'demo1234', papel: 'admin', funcao: 'Administração do contrato', ativo: true, rubrica_path: null };
+    const ric = { id: novoId(), nome: 'Ricardo (demo)', email: 'ricardo@demo', senha: 'demo1234', papel: 'almoxarife', funcao: 'Auxiliar administrativo', ativo: true, rubrica_path: null };
+    // histórico fictício para o painel não abrir vazio
+    const retiradas = []; let seq = 0;
+    const almox = mats.filter((m) => m.almoxarifado);
+    for (let i = 0; i < 70; i++) {
+      const c = colaboradores[(i * 7) % colaboradores.length];
+      const dias = Math.round(i * 2.4 + (i % 3));
+      const quando = new Date(Date.now() - dias * 864e5 - (i % 8) * 36e5).toISOString();
+      const n = 1 + (i % 3);
+      const itens = Array.from({ length: n }, (_, k) => { const m = almox[(i * 3 + k * 5) % almox.length]; return { id: novoId(), material_id: m.id, codigo_sienge: m.codigo_sienge, descricao: m.descricao, unidade: m.unidade, quantidade: m.unidade === 'sc' ? 4 + (i % 5) : 1 + (i % 2), ordem: k + 1 }; });
+      const st = dias > 20 ? 'lancada' : 'pendente';
+      retiradas.push({ id: novoId(), numero: 70 - i, colaborador_id: c.id, colaborador_nome: c.nome, colaborador_matricula: c.matricula, colaborador_funcao: c.funcao,
+        almoxarife_id: ric.id, almoxarife_nome: ric.nome, rubrica_path: null, rubrica_almox_path: null, observacao: '',
+        sienge_status: st, sienge_movimento: st === 'lancada' ? String(900 + Math.floor(dias / 7)) : null, sienge_data: st === 'lancada' ? new Date(Date.parse(quando) + 2 * 864e5).toISOString().slice(0, 10) : null,
+        sienge_responsavel: st === 'lancada' ? 'Rotina automática' : null, sienge_erro: null, cancelada_em: null, cancelada_motivo: null, criado_em: quando, itens });
+      seq = Math.max(seq, 70 - i);
+    }
+    return { seq, usuarios: [adm, ric], colaboradores, materiais: mats, retiradas, rubricas: {}, sessao: null };
+  },
+  _perfil(u) { if (!u) return null; const { senha, ...p } = u; return p; },
+  async perfilAtual() { return this._perfil(this.d.usuarios.find((u) => u.id === this.d.sessao && u.ativo)); },
+  async entrar(email, senha) {
+    const e = email.trim().toLowerCase();
+    const u = this.d.usuarios.find((x) => x.email === e || x.email.split('@')[0] === e);
+    if (!u || u.senha !== senha) throw new Error('Invalid login credentials');
+    if (!u.ativo) throw new Error('User is banned');
+    this.d.sessao = u.id; this.gravar();
+    return this._perfil(u);
+  },
+  async sair() { this.d.sessao = null; this.gravar(); },
+  async esqueciSenha() { throw new Error('No modo demonstração não há envio de e-mail.'); },
+  async novaSenha() {},
+  async colaboradores() { return this.d.colaboradores.slice().sort((a, b) => a.nome.localeCompare(b.nome)); },
+  async materiais() { return this.d.materiais.slice().sort((a, b) => a.descricao.localeCompare(b.descricao)); },
+  async enviarRubrica(path, blob) { this.d.rubricas[path] = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); }); this.gravar(); return path; },
+  async urlsRubricas(paths) { const m = {}; paths.forEach((p) => { if (p && this.d.rubricas[p]) m[p] = this.d.rubricas[p]; }); return m; },
+  async registrarRetirada(p) {
+    const eu = this.d.usuarios.find((u) => u.id === this.d.sessao);
+    if (!eu) throw new Error('Acesso não autorizado.');
+    const ja = this.d.retiradas.find((r) => r.id === p.id);
+    if (ja) return { numero: ja.numero, repetida: true };
+    const c = this.d.colaboradores.find((x) => x.id === p.colaborador_id);
+    if (!c) throw new Error('Colaborador não encontrado no efetivo.');
+    if (!p.itens?.length) throw new Error('Inclua pelo menos um material.');
+    const itens = p.itens.map((i, k) => { const m = this.d.materiais.find((x) => x.id === i.material_id); return { id: novoId(), material_id: m.id, codigo_sienge: m.codigo_sienge, descricao: m.descricao, unidade: m.unidade, quantidade: Number(i.quantidade), ordem: k + 1 }; });
+    const r = { id: p.id, numero: ++this.d.seq, colaborador_id: c.id, colaborador_nome: c.nome, colaborador_matricula: c.matricula || '', colaborador_funcao: c.funcao,
+      almoxarife_id: eu.id, almoxarife_nome: eu.nome, rubrica_path: p.rubrica_path, rubrica_almox_path: eu.rubrica_path, observacao: p.observacao || '',
+      sienge_status: 'pendente', sienge_movimento: null, sienge_data: null, sienge_responsavel: null, sienge_erro: null, cancelada_em: null, cancelada_motivo: null,
+      criado_em: new Date().toISOString(), itens };
+    this.d.retiradas.unshift(r); this.gravar();
+    return { numero: r.numero };
+  },
+  async retiradas(f = {}) {
+    return this.d.retiradas.filter((r) => {
+      const dia = new Date(r.criado_em).toLocaleDateString('en-CA', { timeZone: FUSO });
+      if (f.de && dia < f.de) return false;
+      if (f.ate && dia > f.ate) return false;
+      if (f.pendentes && (!['pendente', 'erro'].includes(r.sienge_status) || r.cancelada_em)) return false;
+      if (f.colaborador && r.colaborador_id !== f.colaborador) return false;
+      return true;
+    }).sort((a, b) => b.criado_em.localeCompare(a.criado_em));
+  },
+  async cancelarRetirada(id, motivo) {
+    if (!String(motivo || '').trim()) throw new Error('Informe o motivo do cancelamento.');
+    const r = this.d.retiradas.find((x) => x.id === id);
+    if (r.sienge_status === 'lancada') throw new Error('Esta retirada já foi baixada no Sienge. Estorne lá primeiro.');
+    r.cancelada_em = new Date().toISOString(); r.cancelada_motivo = motivo; this.gravar();
+  },
+  async salvarColaboradores(linhas) {
+    linhas.forEach((l) => { const c = this.d.colaboradores.find((x) => x.id === l.id); if (c) Object.assign(c, l); else this.d.colaboradores.push(l); });
+    this.gravar();
+  },
+  async salvarMaterial(m) {
+    if (m.id) Object.assign(this.d.materiais.find((x) => x.id === m.id), m);
+    else {
+      if (m.codigo_sienge && this.d.materiais.some((x) => x.codigo_sienge === m.codigo_sienge)) throw new Error('Já existe material com este código Sienge.');
+      this.d.materiais.push({ id: novoId(), ativo: true, saldo_sienge: null, custo_medio: null, ...m });
+    }
+    this.gravar();
+  },
+  async usuarios() { return this.d.usuarios.map((u) => this._perfil(u)); },
+  async salvarPerfil(id, campos) { Object.assign(this.d.usuarios.find((u) => u.id === id), campos); this.gravar(); },
+  apagarTudo() { localStorage.removeItem(this.K); localStorage.removeItem(FILA_K); location.reload(); },
+};
+
+const api = DEMO ? Demo : SB;
+
+// ============================================================
+//  FILA OFFLINE — retirada assinada sem internet fica no aparelho
+//  e é enviada sozinha quando o sinal voltar (o id evita duplicar).
+// ============================================================
+const FILA_K = 'ei_fila_v1';
+const Fila = {
+  ler() { try { return JSON.parse(localStorage.getItem(FILA_K)) || []; } catch { return []; } },
+  gravar(f) { localStorage.setItem(FILA_K, JSON.stringify(f)); },
+  por(item) { const f = this.ler(); f.push(item); this.gravar(f); },
+  enviando: false,
+  async enviar() {
+    if (this.enviando || !S.perfil) return;
+    const f = this.ler();
+    if (!f.length) return;
+    this.enviando = true;
+    let enviados = 0;
+    try {
+      for (const it of f) {
+        try {
+          await api.enviarRubrica(it.p.rubrica_path, await dataURLparaBlob(it.rubrica));
+          await api.registrarRetirada(it.p);
+          this.gravar(this.ler().filter((x) => x.p.id !== it.p.id));
+          enviados++;
+        } catch (e) {
+          if (ehErroDeRede(e)) break;
+          it.erro = traduzErro(e);              // erro de regra: fica na fila com o motivo
+          this.gravar(this.ler().map((x) => (x.p.id === it.p.id ? it : x)));
+        }
+      }
+    } finally { this.enviando = false; }
+    if (enviados) { toast(`${enviados} retirada(s) guardada(s) no aparelho foram enviadas.`, 5000, 'ok'); S.retiradasCache = null; }
+    if (pilha[pilha.length - 1]?.tela === 'home') desenhar(pilha[pilha.length - 1]);
+  },
+};
+window.addEventListener('online', () => Fila.enviar());
+
+// ============================================================
+//  ESTADO E NAVEGAÇÃO
+// ============================================================
+const S = {
+  perfil: null,
+  colaboradores: [], materiais: [],
+  ret: null,                 // retirada em andamento: {colaborador, itens:[{material, quantidade}], obs}
+  filtroRet: { de: diaISO(-30), ate: diaISO(0), busca: '' },
+  painel: { dias: 90 },
+};
+const app = () => $('#app');
+const ehAdmin = () => S.perfil?.papel === 'admin';
+const matPorId = (id) => S.materiais.find((m) => m.id === id);
+
+let pilha = [];
+function ir(tela, params = {}, substituir = false) {
+  if (S.ret?.itens?.length && pilha[pilha.length - 1]?.tela === 'retirada' && tela !== 'retirada' && tela !== 'sucesso' && !confirm('Sair sem concluir a retirada? O que foi preenchido será perdido.')) return;
+  if (tela !== 'retirada' && tela !== 'sucesso') S.ret = null;
+  const estado = { tela, params };
+  if (substituir) { history.replaceState(estado, ''); pilha[pilha.length - 1] = estado; }
+  else { history.pushState(estado, ''); pilha.push(estado); }
+  desenhar(estado);
+}
+window.addEventListener('popstate', (e) => {
+  fecharModal();
+  pilha.pop();
+  const estado = e.state || { tela: 'home', params: {} };
+  if (estado.tela !== 'retirada') S.ret = null;
+  desenhar(estado);
+});
+function voltar() { history.back(); }
+
+const TELAS_ADMIN = ['efetivo', 'materiais', 'usuarios', 'material'];
+function desenhar({ tela, params }) {
+  const telas = { login: telaLogin, home: telaHome, retirada: telaRetirada, sucesso: telaSucesso, retiradas: telaRetiradas, estoque: telaEstoque,
+    material: telaMaterial, colaborador: telaColaborador, efetivo: telaEfetivo, materiais: telaMateriais, painel: telaPainel, usuarios: telaUsuarios, rubrica: telaMinhaRubrica };
+  if (!S.perfil) tela = 'login';
+  else if (tela === 'login') tela = 'home';
+  if (TELAS_ADMIN.includes(tela) && tela !== 'material' && !ehAdmin()) tela = 'home';
+  window.scrollTo(0, 0);
+  (telas[tela] || telaHome)(params || {});
+}
+const faixaDemo = () => DEMO ? `<div class="demo">Modo demonstração — os dados ficam só neste aparelho. Logins: <b>admin</b> ou <b>ricardo</b> · senha <b>demo1234</b> · <button class="link" onclick="Demo.apagarTudo()">recomeçar demo</button></div>` : '';
+function topo({ titulo, sub = '', voltarBtn = true, extra = '' }) {
+  return `${faixaDemo()}<header class="topo">
+    ${voltarBtn ? `<button onclick="voltar()" aria-label="Voltar">${ico('voltar')}</button>` : ''}
+    <div class="titulo"><b>${esc(titulo)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>
+    ${extra}
+    <button onclick="sair()" aria-label="Sair">${ico('sair')}<span>Sair</span></button>
+  </header>`;
+}
+function abrirModal(html) { $('#camada').innerHTML = `<div class="fundo-modal" onclick="if(event.target===this)fecharModal()"><div class="modal">${html}</div></div>`; }
+function fecharModal() { $('#camada').innerHTML = ''; }
+
+async function carregarBase() {
+  const [c, m] = await Promise.all([api.colaboradores(), api.materiais()]);
+  S.colaboradores = c; S.materiais = m;
+}
+
+// ============================================================
+//  LOGIN
+// ============================================================
+function telaLogin() {
+  app().innerHTML = `${faixaDemo()}<div class="inicio">
+    <img class="logo" src="logo.png" alt="Construtora Axial">
+    <h1>Estoque Iguá</h1>
+    <p class="sub">Retirada de material e controle do almoxarifado</p>
+    <form class="card" style="width:100%;max-width:420px" onsubmit="fazerLogin(event)">
+      <div class="campo"><label for="l-email">E-mail</label>
+        <input type="${DEMO ? 'text' : 'email'}" id="l-email" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
+      <div class="campo"><label for="l-senha">Senha</label>
+        <input type="password" id="l-senha" autocomplete="current-password" required></div>
+      <p id="l-erro" class="alerta vermelho" hidden></p>
+      <button class="btn bloco" id="l-btn">Entrar</button>
+      <p style="text-align:center;margin:12px 0 0;font-size:14px"><button type="button" class="link" onclick="esqueciSenha()">Esqueci minha senha</button></p>
+    </form>
+    <p class="versao">Construtora Axial · Contrato Iguá · ${APP_VERSION}</p>
+  </div>`;
+  setTimeout(() => $('#l-email')?.focus(), 50);
+}
+async function fazerLogin(ev) {
+  ev.preventDefault();
+  const btn = $('#l-btn'), erro = $('#l-erro');
+  btn.disabled = true; btn.textContent = 'Entrando…'; erro.hidden = true;
+  try {
+    const perfil = await api.entrar($('#l-email').value, $('#l-senha').value);
+    if (!perfil || !perfil.ativo || perfil.removido_em) { await api.sair(); throw new Error('Este acesso está bloqueado. Fale com o administrador.'); }
+    S.perfil = perfil;
+    await carregarBase();
+    const destino = { tela: 'home', params: {} };
+    history.replaceState(destino, ''); pilha = [destino];
+    desenhar(destino);
+    Fila.enviar();
+  } catch (e) {
+    erro.textContent = traduzErro(e); erro.hidden = false;
+    btn.disabled = false; btn.textContent = 'Entrar';
+  }
+}
+async function esqueciSenha() {
+  const email = ($('#l-email')?.value || '').trim() || prompt('Seu e-mail:');
+  if (!email) return;
+  try { await api.esqueciSenha(email); toast('Se o e-mail estiver cadastrado, chega um link para criar nova senha.', 6000, 'ok'); }
+  catch (e) { toast(traduzErro(e), 5000, 'erro'); }
+}
+async function sair() {
+  if (Fila.ler().length && !confirm('Há retiradas guardadas neste aparelho esperando internet. Se sair, elas continuam guardadas e serão enviadas no próximo login. Sair?')) return;
+  await api.sair(); S.perfil = null; pilha = [{ tela: 'login', params: {} }]; history.replaceState(pilha[0], ''); telaLogin();
+}
+
+// ============================================================
+//  INÍCIO
+// ============================================================
+function telaHome() {
+  const fila = Fila.ler();
+  const semRub = !S.perfil.rubrica_path;
+  const ativos = S.colaboradores.filter((c) => c.situacao === 'ativo').length;
+  const acao = (tela, icone, titulo, sub, cor = '', classe = '') =>
+    `<button class="acao ${classe}" style="${cor}" onclick="ir('${tela}')"><span class="bolha">${ico(icone)}</span><span><b>${titulo}</b><small>${sub}</small></span></button>`;
+  app().innerHTML = `${topo({ titulo: 'Estoque Iguá', sub: `${S.perfil.nome} · ${ehAdmin() ? 'Administrador' : 'Almoxarifado'}`, voltarBtn: false })}
+  <main class="pagina">
+    ${fila.length ? `<div class="alerta amarelo">${ico('nuvem')}<div><b>${fila.length} retirada(s) guardada(s) neste aparelho</b> esperando internet.
+      ${fila.some((f) => f.erro) ? `<br>Problema: ${esc(fila.find((f) => f.erro).erro)}` : ''}<br><button class="btn peq sec" style="margin-top:8px" onclick="Fila.enviar()">Tentar enviar agora</button></div></div>` : ''}
+    ${semRub ? `<div class="alerta amarelo">${ico('caneta')}<div>Cadastre sua rubrica uma vez: ela vai automática na coluna "Ass. Almoxarifado" das requisições. <button class="link" onclick="ir('rubrica')">Cadastrar agora</button></div></div>` : ''}
+    ${!ativos ? `<div class="alerta amarelo">${ico('pessoas')}<div>Nenhum colaborador no efetivo. ${ehAdmin() ? `<button class="link" onclick="ir('efetivo')">Importar a planilha do RH</button>` : 'Peça ao administrador para importar a planilha do RH.'}</div></div>` : ''}
+    <div class="acoes">
+      ${acao('retirada', 'saida', 'Nova retirada', 'Colaborador escolhe o material e rubrica na tela', '', 'grande')}
+      ${acao('retiradas', 'lista', 'Retiradas', 'Histórico, baixa no Sienge e impressão do Reg. 7.5.5', '--cor:#1B7BB8;--cor-bg:#e8f2fa')}
+      ${acao('estoque', 'caixa', 'Estoque', 'Saldo, mínimo e histórico de cada material', '--cor:#c6701a;--cor-bg:#fdf1e3')}
+      ${acao('painel', 'grafico', 'Painel', 'Consumo por material, colaborador e mês', '--cor:#5b3fa0;--cor-bg:#efe9fb')}
+      ${ehAdmin() ? acao('efetivo', 'pessoas', 'Efetivo', `${ativos} ativos · importar planilha do RH`, '--cor:#2e9e5b;--cor-bg:#e6f5ec') : ''}
+      ${ehAdmin() ? acao('materiais', 'caixa', 'Materiais', 'Cadastro, categoria e estoque mínimo', '--cor:#155F8F;--cor-bg:#e8f2fa') : ''}
+      ${ehAdmin() ? acao('usuarios', 'chave', 'Usuários', 'Quem acessa o app', '--cor:#4a5560;--cor-bg:#eef0f2') : ''}
+      ${acao('rubrica', 'caneta', 'Minha rubrica', semRub ? 'Ainda não cadastrada' : 'Cadastrada · trocar', '--cor:#4a5560;--cor-bg:#eef0f2')}
+    </div>
+    <p class="versao">${APP_VERSION} · Centro de custo ${CENTRO_CUSTO} no Sienge</p>
+  </main>`;
+}
+
+// ============================================================
+//  RUBRICA (canvas) — usado na retirada e na "Minha rubrica"
+// ============================================================
+function montarRubrica(canvas) {
+  const ctx = canvas.getContext('2d');
+  const ajustar = () => {
+    const r = canvas.getBoundingClientRect();
+    const k = window.devicePixelRatio || 1;
+    canvas.width = Math.round(r.width * k); canvas.height = Math.round(r.height * k);
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    ctx.strokeStyle = '#0a1a3a'; ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  };
+  ajustar();
+  let desenhando = false, tocou = false, ultimo = null;
+  const pos = (e) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  canvas.addEventListener('pointerdown', (e) => { e.preventDefault(); canvas.setPointerCapture(e.pointerId); desenhando = true; tocou = true; ultimo = pos(e); ctx.beginPath(); ctx.arc(ultimo.x, ultimo.y, 1.2, 0, 7); ctx.fill(); });
+  canvas.addEventListener('pointermove', (e) => { if (!desenhando) return; e.preventDefault(); const p = pos(e); ctx.beginPath(); ctx.moveTo(ultimo.x, ultimo.y); ctx.lineTo(p.x, p.y); ctx.stroke(); ultimo = p; });
+  const fim = () => { desenhando = false; };
+  canvas.addEventListener('pointerup', fim); canvas.addEventListener('pointercancel', fim);
+  return {
+    vazia: () => !tocou,
+    limpar: () => { ctx.clearRect(0, 0, canvas.width, canvas.height); tocou = false; },
+    // recorta a área desenhada e reduz (arquivo pequeno, ~5–20 KB)
+    png() {
+      const { width: w, height: h } = canvas;
+      const px = ctx.getImageData(0, 0, w, h).data;
+      let x0 = w, y0 = h, x1 = 0, y1 = 0;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (px[(y * w + x) * 4 + 3] > 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      const m = 8; x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(w, x1 + m); y1 = Math.min(h, y1 + m);
+      const k = Math.min(1, 360 / (x1 - x0), 140 / (y1 - y0));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round((x1 - x0) * k)); c.height = Math.max(1, Math.round((y1 - y0) * k));
+      c.getContext('2d').drawImage(canvas, x0, y0, x1 - x0, y1 - y0, 0, 0, c.width, c.height);
+      return c.toDataURL('image/png');
+    },
+  };
+}
+
+function telaMinhaRubrica() {
+  app().innerHTML = `${topo({ titulo: 'Minha rubrica', sub: S.perfil.nome })}
+  <main class="pagina">
+    <div class="card">
+      <h2>${ico('caneta')} Rubrica do almoxarifado</h2>
+      <p class="dica" style="margin-top:0">Desenhe sua rubrica uma vez. Ela vai automaticamente na coluna <b>ASS. ALMOXARIFADO</b> de cada retirada que você registrar.</p>
+      <div id="rub-atual"></div>
+      <div class="rubrica-box"><canvas id="cv"></canvas><div class="linha-ass"></div><div class="rot">${esc(S.perfil.nome)}</div></div>
+      <div class="linha-btns" style="margin-top:12px">
+        <button class="btn sec" onclick="RUB.limpar()">Limpar</button>
+        <button class="btn" id="b-salvar" onclick="salvarMinhaRubrica()">${ico('ok')} Salvar rubrica</button>
+      </div>
+    </div>
+  </main>`;
+  window.RUB = montarRubrica($('#cv'));
+  if (S.perfil.rubrica_path) api.urlsRubricas([S.perfil.rubrica_path]).then((u) => { const url = u[S.perfil.rubrica_path]; if (url) $('#rub-atual').innerHTML = `<p class="dica">Atual: <img class="rub-mini" src="${esc(url)}" alt="rubrica atual"></p>`; }).catch(() => {});
+}
+async function salvarMinhaRubrica() {
+  if (RUB.vazia()) return toast('Desenhe a rubrica no quadro.', 3000, 'erro');
+  const b = $('#b-salvar'); b.disabled = true;
+  try {
+    const path = `perfis/${S.perfil.id}.png`;
+    await api.enviarRubrica(path, await dataURLparaBlob(RUB.png()));
+    await api.salvarPerfil(S.perfil.id, { rubrica_path: path });
+    S.perfil.rubrica_path = path;
+    toast('Rubrica salva.', 3000, 'ok'); voltar();
+  } catch (e) { toast(traduzErro(e), 5000, 'erro'); b.disabled = false; }
+}
+
+// ============================================================
+//  NOVA RETIRADA — 1. colaborador  2. materiais  3. rubrica
+// ============================================================
+let saldoPendente = null;   // material_id -> quantidade retirada ainda não baixada no Sienge
+async function carregarPendentes() {
+  const r = await api.retiradas({ pendentes: true });
+  const m = {};
+  r.forEach((x) => x.itens.forEach((i) => { m[i.material_id] = (m[i.material_id] || 0) + Number(i.quantidade); }));
+  Fila.ler().forEach((f) => f.p.itens.forEach((i) => { m[i.material_id] = (m[i.material_id] || 0) + Number(i.quantidade); }));
+  saldoPendente = m;
+  return m;
+}
+function saldoEstimado(m) {
+  if (m.saldo_sienge == null) return null;
+  return Number(m.saldo_sienge) - (saldoPendente?.[m.id] || 0);
+}
+
+function telaRetirada() {
+  if (!S.ret) S.ret = { id: novoId(), passo: 1, colaborador: null, itens: [], obs: '' };
+  if (!saldoPendente) carregarPendentes().catch(() => {});
+  const r = S.ret;
+  const passos = `<div class="passos">${[1, 2, 3].map((n) => `<span class="${n <= r.passo ? 'on' : ''}"></span>`).join('')}</div>`;
+  const cab = topo({ titulo: 'Nova retirada', sub: ['', 'Quem está retirando?', 'Quais materiais?', 'Rubrica do colaborador'][r.passo] });
+  if (r.passo === 1) {
+    app().innerHTML = `${cab}<main class="pagina">${passos}
+      <div class="card">
+        <h2>${ico('pessoas')} Colaborador</h2>
+        <input type="search" id="busca-col" placeholder="Nome ou matrícula" autocomplete="off" oninput="listarColaboradores()">
+        <div id="res-col" class="resultados"></div>
+      </div></main>`;
+    listarColaboradores();
+    setTimeout(() => $('#busca-col')?.focus(), 50);
+  } else if (r.passo === 2) {
+    app().innerHTML = `${cab}<main class="pagina">${passos}
+      ${blocoColaborador()}
+      <div class="card">
+        <h2>${ico('caixa')} Materiais</h2>
+        <input type="search" id="busca-mat" placeholder="Buscar material ou código Sienge" autocomplete="off" oninput="listarMateriaisRet()" onfocus="listarMateriaisRet()">
+        <div id="res-mat" class="resultados" hidden></div>
+        <div id="itens-ret" style="margin-top:12px"></div>
+      </div>
+      <div class="card"><div class="campo"><label for="obs">Observação (opcional)</label>
+        <textarea id="obs" maxlength="500" placeholder="Ex.: frente de serviço, troca por desgaste…" oninput="S.ret.obs=this.value">${esc(r.obs)}</textarea></div></div>
+      <button class="btn bloco" onclick="irParaRubrica()">${ico('caneta')} Continuar para a rubrica</button>
+    </main>`;
+    desenharItensRet();
+  } else {
+    app().innerHTML = `${cab}<main class="pagina">${passos}
+      <div class="card">
+        <div class="resumo-ret">Eu, <b>${esc(r.colaborador.nome)}</b>${r.colaborador.matricula ? ` (mat. ${esc(r.colaborador.matricula)})` : ''}, recebi do almoxarifado:
+          <ul>${r.itens.map((i) => `<li><b>${fmtQ(i.quantidade)} ${esc(i.material.unidade)}</b> — ${esc(i.material.descricao)}</li>`).join('')}</ul></div>
+        <div class="rubrica-box"><canvas id="cv"></canvas><div class="linha-ass"></div><div class="rot">Rubrica de ${esc(r.colaborador.nome)}</div></div>
+        <div class="linha-btns" style="margin-top:12px">
+          <button class="btn sec" onclick="RUB.limpar()">Limpar</button>
+          <button class="btn sec" onclick="S.ret.passo=2;desenhar({tela:'retirada'})">Voltar aos materiais</button>
+        </div>
+      </div>
+      <button class="btn bloco" id="b-concluir" onclick="concluirRetirada()">${ico('ok')} Concluir retirada</button>
+    </main>`;
+    window.RUB = montarRubrica($('#cv'));
+  }
+}
+function blocoColaborador() {
+  const c = S.ret.colaborador;
+  return `<div class="escolhido"><span class="avatar">${esc(iniciais(c.nome))}</span><div class="meio"><b>${esc(c.nome)}</b><br><small>${esc(c.funcao || '')}${c.matricula ? ' · mat. ' + esc(c.matricula) : ''}</small></div>
+    <button class="btn peq sec" onclick="S.ret.passo=1;desenhar({tela:'retirada'})">Trocar</button></div>`;
+}
+function listarColaboradores() {
+  const q = semAcento($('#busca-col')?.value || '');
+  const lista = S.colaboradores.filter((c) => c.situacao === 'ativo' && (!q || semAcento(c.nome).includes(q) || String(c.matricula || '').includes(q))).slice(0, 60);
+  $('#res-col').innerHTML = lista.length ? lista.map((c) => `<button onclick="escolherColaborador('${c.id}')"><span class="avatar">${esc(iniciais(c.nome))}</span>
+    <span class="meio"><b>${esc(c.nome)}</b><br><small>${esc(c.funcao || '')}${c.matricula ? ' · mat. ' + esc(c.matricula) : ''}</small></span></button>`).join('')
+    : `<div class="vazio">Ninguém encontrado.${ehAdmin() ? ' Confira o <button class="link" onclick="ir(\'efetivo\')">efetivo</button>.' : ''}</div>`;
+}
+function escolherColaborador(id) {
+  S.ret.colaborador = S.colaboradores.find((c) => c.id === id);
+  S.ret.passo = 2; desenhar({ tela: 'retirada' });
+  setTimeout(() => $('#busca-mat')?.focus(), 50);
+}
+function listarMateriaisRet() {
+  const q = semAcento($('#busca-mat').value);
+  const box = $('#res-mat');
+  if (!q) { box.hidden = true; return; }
+  const lista = S.materiais.filter((m) => m.ativo && m.almoxarifado && (semAcento(m.descricao).includes(q) || String(m.codigo_sienge || '').startsWith(q))).slice(0, 40);
+  box.hidden = false;
+  box.innerHTML = lista.length ? lista.map((m) => { const s = saldoEstimado(m); return `<button onclick="addItem('${m.id}')"><span class="meio"><b>${esc(m.descricao)}</b><br>
+    <small>Cód. ${esc(m.codigo_sienge ?? '—')} · ${esc(m.unidade)} · <span class="selo ${esc(m.categoria)}">${esc(m.categoria)}</span>${s != null ? ` · saldo est. ${fmtQ(s)}` : ''}</small></span>${ico('mais')}</button>`; }).join('')
+    : `<div class="vazio">Nenhum material encontrado.</div>`;
+}
+function addItem(id) {
+  const ja = S.ret.itens.find((i) => i.material.id === id);
+  if (ja) ja.quantidade = Number(ja.quantidade) + 1;
+  else S.ret.itens.push({ material: matPorId(id), quantidade: 1 });
+  $('#busca-mat').value = ''; $('#res-mat').hidden = true;
+  desenharItensRet();
+}
+function desenharItensRet() {
+  const box = $('#itens-ret');
+  box.innerHTML = S.ret.itens.length ? S.ret.itens.map((i, k) => {
+    const s = saldoEstimado(i.material);
+    const aviso = s != null && i.quantidade > s ? `<span class="alerta-min">acima do saldo estimado (${fmtQ(s)})</span>` : '';
+    return `<div class="item-ret"><div class="meio"><b>${esc(i.material.descricao)}</b><small>Cód. ${esc(i.material.codigo_sienge ?? '—')} ${aviso}</small></div>
+    <div class="qtd"><button onclick="mudarQtd(${k},-1)" aria-label="menos">−</button>
+      <input type="number" inputmode="decimal" min="0" step="any" value="${i.quantidade}" onchange="S.ret.itens[${k}].quantidade=Number(this.value.replace(',','.'))||0;desenharItensRet()">
+      <button onclick="mudarQtd(${k},1)" aria-label="mais">+</button><small>${esc(i.material.unidade)}</small></div></div>`;
+  }).join('') : `<p class="dica">Busque acima e toque no material para incluir.</p>`;
+}
+function mudarQtd(k, d) {
+  const i = S.ret.itens[k];
+  i.quantidade = Math.max(0, Number(i.quantidade) + d);
+  if (i.quantidade === 0 && confirm(`Tirar "${i.material.descricao}" da retirada?`)) S.ret.itens.splice(k, 1);
+  else if (i.quantidade === 0) i.quantidade = 1;
+  desenharItensRet();
+}
+function irParaRubrica() {
+  if (!S.ret.itens.length) return toast('Inclua pelo menos um material.', 3000, 'erro');
+  if (S.ret.itens.some((i) => !(i.quantidade > 0))) return toast('Confira as quantidades.', 3000, 'erro');
+  S.ret.passo = 3; desenhar({ tela: 'retirada' });
+}
+async function concluirRetirada() {
+  if (RUB.vazia()) return toast('O colaborador precisa rubricar no quadro.', 3500, 'erro');
+  const b = $('#b-concluir'); b.disabled = true; b.textContent = 'Salvando…';
+  const r = S.ret;
+  const rubrica = RUB.png();
+  const p = { id: r.id, colaborador_id: r.colaborador.id, rubrica_path: `retiradas/${r.id}.png`, observacao: r.obs || '',
+    itens: r.itens.map((i) => ({ material_id: i.material.id, quantidade: Number(i.quantidade) })) };
+  try {
+    await api.enviarRubrica(p.rubrica_path, await dataURLparaBlob(rubrica));
+    const res = await api.registrarRetirada(p);
+    S.ret = null; saldoPendente = null;
+    ir('sucesso', { numero: res.numero, nome: r.colaborador.nome }, true);
+  } catch (e) {
+    if (ehErroDeRede(e)) {
+      Fila.por({ p, rubrica, nome: r.colaborador.nome, quando: new Date().toISOString() });
+      S.ret = null; saldoPendente = null;
+      ir('sucesso', { offline: true, nome: r.colaborador.nome }, true);
+    } else { toast(traduzErro(e), 6000, 'erro'); b.disabled = false; b.innerHTML = `${ico('ok')} Concluir retirada`; }
+  }
+}
+function telaSucesso({ numero, nome, offline }) {
+  app().innerHTML = `${topo({ titulo: 'Retirada registrada', voltarBtn: false })}<main class="pagina"><div class="card sucesso">
+    <div class="bolha">${ico(offline ? 'nuvem' : 'ok')}</div>
+    ${offline ? `<h1>Guardada no aparelho</h1><p>Sem internet agora. A retirada de <b>${esc(nome)}</b> foi salva com a rubrica e será enviada sozinha quando o sinal voltar.</p>`
+      : `<h1>Pronto!</h1><div class="numero">nº ${esc(numero)}</div><p>Retirada de <b>${esc(nome)}</b> registrada. A baixa no Sienge é feita pela rotina automática.</p>`}
+    <div class="linha-btns" style="margin-top:20px"><button class="btn" onclick="ir('retirada',{},true)">${ico('mais')} Nova retirada</button>
+      <button class="btn sec" onclick="history.replaceState({tela:'home',params:{}},'');pilha=[{tela:'home',params:{}}];telaHome()">Início</button></div>
+  </div></main>`;
+}
+
+// ============================================================
+//  RETIRADAS — histórico, cancelamento e impressão Reg. 7.5.5 01
+// ============================================================
+async function telaRetiradas() {
+  const f = S.filtroRet;
+  app().innerHTML = `${topo({ titulo: 'Retiradas', sub: 'Requisição de material — Reg. 7.5.5 01' })}
+  <main class="pagina larga">
+    <div class="card">
+      <div class="filtros">
+        <input type="search" id="f-busca" placeholder="Colaborador, material ou nº" value="${esc(f.busca)}" oninput="S.filtroRet.busca=this.value;listarRetiradas()">
+        <input type="date" id="f-de" value="${f.de}" onchange="S.filtroRet.de=this.value;buscarRetiradas()" aria-label="De">
+        <input type="date" id="f-ate" value="${f.ate}" onchange="S.filtroRet.ate=this.value;buscarRetiradas()" aria-label="Até">
+      </div>
+      <div class="linha-btns">
+        <button class="btn" onclick="imprimirRequisicoes()">${ico('imprimir')} Imprimir Reg. 7.5.5 do período</button>
+        <button class="btn sec" onclick="exportarCSV()">${ico('baixar')} Planilha (CSV)</button>
+      </div>
+    </div>
+    <div id="res-ret"><div class="carregando" style="min-height:20vh"><div class="giro"></div></div></div>
+  </main>`;
+  buscarRetiradas();
+}
+async function buscarRetiradas() {
+  try {
+    S.listaRet = await api.retiradas({ de: S.filtroRet.de, ate: S.filtroRet.ate });
+    listarRetiradas();
+  } catch (e) { $('#res-ret').innerHTML = `<div class="alerta vermelho">${esc(traduzErro(e))}</div>`; }
+}
+function filtrarRet() {
+  const q = semAcento(S.filtroRet.busca);
+  return (S.listaRet || []).filter((r) => !q || semAcento(r.colaborador_nome).includes(q) || String(r.numero) === q
+    || r.itens.some((i) => semAcento(i.descricao).includes(q) || String(i.codigo_sienge) === q));
+}
+function listarRetiradas() {
+  const lista = filtrarRet();
+  const val = lista.filter((r) => !r.cancelada_em);
+  const pend = val.filter((r) => r.sienge_status === 'pendente').length;
+  const err = val.filter((r) => r.sienge_status === 'erro').length;
+  $('#res-ret').innerHTML = `<div class="kpis">
+      <div class="kpi"><small>Retiradas</small><b>${val.length}</b></div>
+      <div class="kpi"><small>Itens</small><b>${val.reduce((s, r) => s + r.itens.length, 0)}</b></div>
+      <div class="kpi ambar"><small>Baixa pendente no Sienge</small><b>${pend}</b></div>
+      ${err ? `<div class="kpi"><small>Erro na baixa</small><b style="color:var(--vermelho)">${err}</b></div>` : ''}
+    </div>
+    <div class="lista">${lista.length ? lista.map((r) => `<button class="linha" onclick="verRetirada('${r.id}')" style="${r.cancelada_em ? 'opacity:.55' : ''}">
+      <span class="avatar">${esc(iniciais(r.colaborador_nome))}</span>
+      <span class="meio"><b>nº ${r.numero} · ${esc(r.colaborador_nome)}</b><small>${r.itens.map((i) => `${fmtQ(i.quantidade)} ${esc(i.unidade)} ${esc(i.descricao)}`).join(' · ')}</small></span>
+      <span class="lado">${fmtDataHora(r.criado_em)}<br>${r.cancelada_em ? '<span class="selo cinza">Cancelada</span>' : `<span class="selo ${r.sienge_status}">${ST_SIENGE[r.sienge_status]}</span>`}</span>
+    </button>`).join('') : '<div class="vazio">Nenhuma retirada no período.</div>'}</div>`;
+}
+async function verRetirada(id) {
+  const r = (S.listaRet || []).find((x) => x.id === id) || (S.listaColab || []).find((x) => x.id === id);
+  if (!r) return;
+  abrirModal(`<h2>Retirada nº ${r.numero}</h2>
+    <p style="margin-top:0"><b>${esc(r.colaborador_nome)}</b><br><small>${esc(r.colaborador_funcao)}${r.colaborador_matricula ? ' · mat. ' + esc(r.colaborador_matricula) : ''} · ${fmtDataHora(r.criado_em)}</small></p>
+    <table class="tabela"><thead><tr><th>Material</th><th>Cód.</th><th class="n">Qtde</th></tr></thead><tbody>
+      ${r.itens.map((i) => `<tr><td>${esc(i.descricao)}</td><td>${esc(i.codigo_sienge ?? '')}</td><td class="n">${fmtQ(i.quantidade)} ${esc(i.unidade)}</td></tr>`).join('')}</tbody></table>
+    ${r.observacao ? `<p class="dica">Obs.: ${esc(r.observacao)}</p>` : ''}
+    <div class="duas" style="margin:12px 0"><div><small class="dica">Colaborador</small><div id="rub-c" style="min-height:40px"></div></div>
+      <div><small class="dica">Almoxarifado — ${esc(r.almoxarife_nome)}</small><div id="rub-a" style="min-height:40px"></div></div></div>
+    <p>${r.cancelada_em ? `<span class="selo cinza">Cancelada em ${fmtDataHora(r.cancelada_em)}</span> ${esc(r.cancelada_motivo || '')}`
+      : `<span class="selo ${r.sienge_status}">${ST_SIENGE[r.sienge_status]}</span> ${r.sienge_movimento ? `mov. ${esc(r.sienge_movimento)} em ${fmtData(r.sienge_data)}` : ''} ${r.sienge_erro ? `<br><small style="color:var(--vermelho)">${esc(r.sienge_erro)}</small>` : ''}`}</p>
+    <div class="linha-btns">${ehAdmin() && !r.cancelada_em && r.sienge_status !== 'lancada' ? `<button class="btn perigo peq" onclick="cancelarRetirada('${r.id}')">Cancelar retirada</button>` : ''}
+      <button class="btn sec peq" onclick="fecharModal()">Fechar</button></div>`);
+  try {
+    const u = await api.urlsRubricas([r.rubrica_path, r.rubrica_almox_path]);
+    if (u[r.rubrica_path]) $('#rub-c').innerHTML = `<img class="rub-mini" style="height:56px;max-width:100%" src="${esc(u[r.rubrica_path])}" alt="rubrica do colaborador">`;
+    if (u[r.rubrica_almox_path]) $('#rub-a').innerHTML = `<img class="rub-mini" style="height:56px;max-width:100%" src="${esc(u[r.rubrica_almox_path])}" alt="rubrica do almoxarifado">`;
+  } catch { /* sem rubrica visível: segue */ }
+}
+async function cancelarRetirada(id) {
+  const motivo = prompt('Motivo do cancelamento (fica registrado):');
+  if (!motivo) return;
+  try { await api.cancelarRetirada(id, motivo); fecharModal(); toast('Retirada cancelada.', 3000, 'ok'); saldoPendente = null; buscarRetiradas(); }
+  catch (e) { toast(traduzErro(e), 5000, 'erro'); }
+}
+function exportarCSV() {
+  const linhas = [['Nº', 'Data', 'Colaborador', 'Matrícula', 'Função', 'Código Sienge', 'Material', 'Qtde', 'Unid.', 'Almoxarife', 'Situação Sienge', 'Mov. Sienge', 'Data baixa', 'Cancelada']];
+  filtrarRet().forEach((r) => r.itens.forEach((i) => linhas.push([r.numero, fmtDataHora(r.criado_em), r.colaborador_nome, r.colaborador_matricula, r.colaborador_funcao, i.codigo_sienge ?? '', i.descricao,
+    String(i.quantidade).replace('.', ','), i.unidade, r.almoxarife_nome, ST_SIENGE[r.sienge_status], r.sienge_movimento || '', fmtData(r.sienge_data), r.cancelada_em ? 'sim' : ''])));
+  const csv = '﻿' + linhas.map((l) => l.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = `retiradas_${S.filtroRet.de}_a_${S.filtroRet.ate}.csv`; a.click();
+}
+
+// Reg. 7.5.5 01 — mesmo layout da planilha da Axial, várias retiradas por folha.
+async function imprimirRequisicoes() {
+  const lista = filtrarRet().filter((r) => !r.cancelada_em).slice().sort((a, b) => a.criado_em.localeCompare(b.criado_em));
+  if (!lista.length) return toast('Nenhuma retirada no período.', 3000, 'erro');
+  toast('Preparando a impressão…', 2000);
+  let urls = {};
+  try { urls = await api.urlsRubricas(lista.flatMap((r) => [r.rubrica_path, r.rubrica_almox_path])); }
+  catch (e) { toast('Não consegui buscar as rubricas: ' + traduzErro(e), 6000, 'erro'); return; }
+  const baixas = lista.filter((r) => r.sienge_status === 'lancada');
+  const todasBaixadas = baixas.length === lista.length;
+  const ultBaixa = baixas.map((r) => r.sienge_data).filter(Boolean).sort().pop();
+  const resp = [...new Set(baixas.map((r) => r.sienge_responsavel).filter(Boolean))].join(', ');
+  const img = (p) => (p && urls[p] ? `<img src="${esc(urls[p])}" alt="">` : '');
+  const corpo = lista.map((r) => {
+    const n = r.itens.length;
+    return `<tbody>${r.itens.map((i, k) => `<tr>
+      <td>${esc(i.descricao)}${k === 0 && r.observacao ? `<div class="obs">Obs.: ${esc(r.observacao)}</div>` : ''}</td>
+      <td class="c">${esc(i.codigo_sienge ?? '')}</td>
+      <td class="c">${fmtQ(i.quantidade)} ${esc(i.unidade)}</td>
+      ${k === 0 ? `<td class="c" rowspan="${n}">${fmtData(r.criado_em)}<div class="obs">nº ${r.numero}</div></td>
+      <td rowspan="${n}">${esc(r.colaborador_nome)}${r.colaborador_matricula ? `<div class="obs">mat. ${esc(r.colaborador_matricula)}</div>` : ''}</td>
+      <td class="ass" rowspan="${n}">${img(r.rubrica_path)}</td>
+      <td class="ass" rowspan="${n}">${img(r.rubrica_almox_path)}</td>` : ''}
+    </tr>`).join('')}</tbody>`;
+  }).join('');
+  $('#impressao').innerHTML = `<table class="req">
+    <thead>
+      <tr class="cab"><td colspan="3" class="logo-cel"><img src="logo.png" alt="Construtora Axial"></td>
+        <td colspan="4"><div class="tit">REQUISIÇÃO DE MATERIAL</div><div class="reg">Reg. 7.5.5 01 · Contrato Iguá · ${fmtData(S.filtroRet.de)} a ${fmtData(S.filtroRet.ate)}</div></td></tr>
+      <tr><th style="width:30%">MATERIAL</th><th style="width:8%">CÓDIGO SIENGE</th><th style="width:8%">QTDE</th><th style="width:8%">DATA</th><th style="width:18%">COLABORADOR</th><th>ASS. COLABORADOR</th><th>ASS. ALMOXARIFADO</th></tr>
+    </thead>
+    ${corpo}
+    <tfoot><tr><td colspan="7">DATA DA BAIXA SISTEMA: ${todasBaixadas && ultBaixa ? `<b>${fmtData(ultBaixa)}</b>` : '______/______/______'}
+      &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; RESPONSÁVEL: ${todasBaixadas && resp ? `<b>${esc(resp)}</b>` : '_________________________'}</td></tr></tfoot>
+  </table>`;
+  await Promise.all($$('#impressao img').map((i) => (i.complete ? null : new Promise((ok) => { i.onload = i.onerror = ok; }))));
+  document.body.classList.add('imprimindo');
+  const fim = () => { document.body.classList.remove('imprimindo'); window.removeEventListener('afterprint', fim); };
+  window.addEventListener('afterprint', fim);
+  window.print();
+  setTimeout(fim, 1500);
+}
+
+// ============================================================
+//  ESTOQUE
+// ============================================================
+async function telaEstoque() {
+  app().innerHTML = `${topo({ titulo: 'Estoque', sub: `Almoxarifado · CC ${CENTRO_CUSTO}` })}
+  <main class="pagina larga">
+    <div class="alerta amarelo">${ico('caixa')}<div><b>Saldo estimado</b> = saldo do Sienge − retiradas registradas aqui que ainda não foram baixadas no Sienge.
+      Saldo do Sienge lido em ${esc(fmtData(S.materiais.map((m) => m.saldo_lido_em).filter(Boolean).sort().pop()) || '—')}.</div></div>
+    <div class="card"><div class="filtros">
+      <input type="search" id="e-busca" placeholder="Buscar material ou código" oninput="listarEstoque()">
+      <select id="e-cat" onchange="listarEstoque()"><option value="">Todas as categorias</option>${CATEGORIAS.filter((c) => c !== 'Aplicação direta').map((c) => `<option>${c}</option>`).join('')}</select>
+      <select id="e-filtro" onchange="listarEstoque()"><option value="">Todos</option><option value="min">Abaixo do mínimo</option><option value="saldo">Com saldo</option></select>
+    </div><div id="res-est" class="rolar"><div class="giro"></div></div></div>
+  </main>`;
+  try { await carregarPendentes(); } catch (e) { toast(traduzErro(e), 4000, 'erro'); }
+  listarEstoque();
+}
+function listarEstoque() {
+  const q = semAcento($('#e-busca').value), cat = $('#e-cat').value, fl = $('#e-filtro').value;
+  const lista = S.materiais.filter((m) => m.ativo && m.almoxarifado && (!cat || m.categoria === cat)
+    && (!q || semAcento(m.descricao).includes(q) || String(m.codigo_sienge || '').startsWith(q))).map((m) => ({ m, s: saldoEstimado(m) }))
+    .filter(({ m, s }) => (fl === 'min' ? s != null && s <= Number(m.estoque_minimo) && Number(m.estoque_minimo) > 0 : fl === 'saldo' ? s > 0 : true));
+  $('#res-est').innerHTML = lista.length ? `<table class="tabela"><thead><tr><th>Material</th><th>Cód.</th><th>Categoria</th><th class="n">Sienge</th><th class="n">Retirado s/ baixa</th><th class="n">Estimado</th><th class="n">Mínimo</th></tr></thead><tbody>
+    ${lista.map(({ m, s }) => `<tr class="clica" onclick="ir('material',{id:'${m.id}'})"><td>${esc(m.descricao)}</td><td>${esc(m.codigo_sienge ?? '')}</td><td><span class="selo ${esc(m.categoria)}">${esc(m.categoria)}</span></td>
+      <td class="n">${m.saldo_sienge == null ? '—' : fmtQ(m.saldo_sienge)}</td><td class="n">${fmtQ(saldoPendente?.[m.id] || 0)}</td>
+      <td class="n ${s != null && Number(m.estoque_minimo) > 0 && s <= Number(m.estoque_minimo) ? 'alerta-min' : ''}">${s == null ? '—' : fmtQ(s)} ${esc(m.unidade)}</td><td class="n">${Number(m.estoque_minimo) ? fmtQ(m.estoque_minimo) : '—'}</td></tr>`).join('')}
+    </tbody></table>` : '<div class="vazio">Nenhum material.</div>';
+}
+
+// Histórico de um material: retiradas, intervalo médio, consumo médio, quem mais usa.
+async function telaMaterial({ id }) {
+  const m = matPorId(id);
+  if (!m) return voltar();
+  app().innerHTML = `${topo({ titulo: m.descricao, sub: `Cód. Sienge ${m.codigo_sienge ?? '—'} · ${m.unidade}` })}
+    <main class="pagina larga"><div id="det-mat"><div class="carregando" style="min-height:20vh"><div class="giro"></div></div></div></main>`;
+  try {
+    const todas = (await api.retiradas({ de: diaISO(-365) })).filter((r) => !r.cancelada_em);
+    const usos = todas.flatMap((r) => r.itens.filter((i) => i.material_id === id).map((i) => ({ r, q: Number(i.quantidade) }))).sort((a, b) => a.r.criado_em.localeCompare(b.r.criado_em));
+    const total = usos.reduce((s, u) => s + u.q, 0);
+    const dias = usos.length ? Math.max(1, (Date.now() - Date.parse(usos[0].r.criado_em)) / 864e5) : 0;
+    const porDia = dias ? total / dias : 0;
+    const intervalos = usos.slice(1).map((u, k) => (Date.parse(u.r.criado_em) - Date.parse(usos[k].r.criado_em)) / 864e5);
+    const intMedio = intervalos.length ? intervalos.reduce((a, b) => a + b, 0) / intervalos.length : null;
+    const s = saldoEstimado(m);
+    const cobertura = s != null && porDia > 0 ? s / porDia : null;
+    const porColab = {};
+    usos.forEach((u) => { const k = u.r.colaborador_nome; porColab[k] = (porColab[k] || 0) + u.q; });
+    const top = Object.entries(porColab).sort((a, b) => b[1] - a[1]).slice(0, 10);
+    const maxTop = top[0]?.[1] || 1;
+    $('#det-mat').innerHTML = `<div class="kpis">
+        <div class="kpi"><small>Saldo estimado</small><b>${s == null ? '—' : fmtQ(s)}</b> ${esc(m.unidade)}</div>
+        <div class="kpi"><small>Retirado em 12 meses</small><b>${fmtQ(total)}</b> ${esc(m.unidade)}</div>
+        <div class="kpi"><small>Consumo médio</small><b>${fmtQ(porDia * 30)}</b> ${esc(m.unidade)}/mês</div>
+        <div class="kpi"><small>Intervalo médio entre retiradas</small><b>${intMedio == null ? '—' : fmtQ(Math.round(intMedio * 10) / 10)}</b> dias</div>
+        <div class="kpi ${cobertura != null && cobertura < 15 ? 'ambar' : ''}"><small>Dá para quantos dias</small><b>${cobertura == null ? '—' : Math.floor(cobertura)}</b></div>
+        <div class="kpi"><small>Custo médio (Sienge)</small><b style="font-size:20px">${m.custo_medio ? fmtR(m.custo_medio) : '—'}</b></div>
+      </div>
+      <div class="grade2">
+        <div class="card"><h2>Quem mais retira</h2><div class="barras">${top.length ? top.map(([n, q]) => `<div class="barra"><span class="nome">${esc(n)}</span><span class="trilho"><i style="width:${(q / maxTop) * 100}%"></i></span><span class="v">${fmtQ(q)}</span></div>`).join('') : '<p class="dica">Sem retiradas.</p>'}</div></div>
+        <div class="card"><h2>Retiradas</h2><div class="rolar" style="max-height:420px;overflow:auto"><table class="tabela"><thead><tr><th>Data</th><th>Colaborador</th><th class="n">Qtde</th></tr></thead><tbody>
+          ${usos.slice().reverse().map((u) => `<tr><td>${fmtData(u.r.criado_em)}</td><td>${esc(u.r.colaborador_nome)}</td><td class="n">${fmtQ(u.q)}</td></tr>`).join('') || '<tr><td colspan="3" class="vazio">Nenhuma.</td></tr>'}</tbody></table></div></div>
+      </div>
+      <p class="dica">Entradas por nota fiscal (pedidos de compra) entram aqui na fase 2, lidas do Sienge.</p>
+      ${ehAdmin() ? `<button class="btn sec" onclick="editarMaterial('${m.id}')">${ico('caneta')} Editar material</button>` : ''}`;
+  } catch (e) { $('#det-mat').innerHTML = `<div class="alerta vermelho">${esc(traduzErro(e))}</div>`; }
+}
+
+// Histórico de um colaborador (base da futura ficha de EPI).
+async function telaColaborador({ id }) {
+  const c = S.colaboradores.find((x) => x.id === id);
+  if (!c) return voltar();
+  app().innerHTML = `${topo({ titulo: c.nome, sub: `${c.funcao || ''}${c.matricula ? ' · mat. ' + c.matricula : ''}` })}
+    <main class="pagina"><div id="det-col"><div class="giro"></div></div></main>`;
+  try {
+    S.listaColab = (await api.retiradas({ colaborador: id })).filter((r) => !r.cancelada_em);
+    const soma = {};
+    S.listaColab.forEach((r) => r.itens.forEach((i) => { const k = i.descricao; soma[k] = soma[k] || { q: 0, u: i.unidade, ult: r.criado_em }; soma[k].q += Number(i.quantidade); if (r.criado_em > soma[k].ult) soma[k].ult = r.criado_em; }));
+    $('#det-col').innerHTML = `<div class="card"><h2>Total por material</h2><table class="tabela"><thead><tr><th>Material</th><th class="n">Qtde</th><th class="n">Última</th></tr></thead><tbody>
+      ${Object.entries(soma).sort((a, b) => b[1].q - a[1].q).map(([d, v]) => `<tr><td>${esc(d)}</td><td class="n">${fmtQ(v.q)} ${esc(v.u)}</td><td class="n">${fmtData(v.ult)}</td></tr>`).join('') || '<tr><td colspan="3" class="vazio">Nenhuma retirada.</td></tr>'}</tbody></table></div>
+      <div class="lista">${S.listaColab.map((r) => `<button class="linha" onclick="verRetirada('${r.id}')"><span class="meio"><b>nº ${r.numero} · ${fmtDataHora(r.criado_em)}</b><small>${r.itens.map((i) => `${fmtQ(i.quantidade)} ${esc(i.unidade)} ${esc(i.descricao)}`).join(' · ')}</small></span></button>`).join('')}</div>`;
+  } catch (e) { $('#det-col').innerHTML = `<div class="alerta vermelho">${esc(traduzErro(e))}</div>`; }
+}
+
+// ============================================================
+//  PAINEL
+// ============================================================
+async function telaPainel() {
+  const d = S.painel.dias;
+  app().innerHTML = `${topo({ titulo: 'Painel do estoque', sub: 'Consumo registrado no app' })}
+  <main class="pagina larga">
+    <div class="abas">${[[30, '30 dias'], [90, '90 dias'], [180, '6 meses'], [365, '12 meses']].map(([v, n]) => `<button class="${v === d ? 'on' : ''}" onclick="S.painel.dias=${v};telaPainel()">${n}</button>`).join('')}</div>
+    <div id="painel"><div class="carregando" style="min-height:30vh"><div class="giro"></div></div></div>
+  </main>`;
+  try {
+    const rets = (await api.retiradas({ de: diaISO(-d + 1) })).filter((r) => !r.cancelada_em);
+    await carregarPendentes();
+    desenharPainel(rets, d);
+  } catch (e) { $('#painel').innerHTML = `<div class="alerta vermelho">${esc(traduzErro(e))}</div>`; }
+}
+function desenharPainel(rets, dias) {
+  const valor = (i) => Number(i.quantidade) * Number(matPorId(i.material_id)?.custo_medio || 0);
+  const itens = rets.flatMap((r) => r.itens.map((i) => ({ ...i, r })));
+  const vTotal = itens.reduce((s, i) => s + valor(i), 0);
+  const colabs = new Set(rets.map((r) => r.colaborador_id));
+  const pend = rets.filter((r) => r.sienge_status !== 'lancada' && r.sienge_status !== 'nao_lancar').length;
+  // por material
+  const pm = {};
+  itens.forEach((i) => { const k = i.material_id; pm[k] = pm[k] || { d: i.descricao, u: i.unidade, q: 0, v: 0, n: 0 }; pm[k].q += Number(i.quantidade); pm[k].v += valor(i); pm[k].n++; });
+  const topMat = Object.entries(pm).sort((a, b) => b[1].v - a[1].v || b[1].q - a[1].q).slice(0, 12);
+  // por colaborador e por função
+  const pc = {}, pf = {};
+  rets.forEach((r) => {
+    const v = r.itens.reduce((s, i) => s + valor(i), 0);
+    pc[r.colaborador_id] = pc[r.colaborador_id] || { nome: r.colaborador_nome, f: r.colaborador_funcao, n: 0, v: 0 };
+    pc[r.colaborador_id].n++; pc[r.colaborador_id].v += v;
+    const f = r.colaborador_funcao || '—';
+    pf[f] = pf[f] || { n: 0, v: 0, p: new Set() }; pf[f].n++; pf[f].v += v; pf[f].p.add(r.colaborador_id);
+  });
+  const topCol = Object.entries(pc).sort((a, b) => b[1].v - a[1].v).slice(0, 12);
+  const funcoes = Object.entries(pf).map(([f, x]) => [f, { ...x, media: x.v / x.p.size }]).sort((a, b) => b[1].media - a[1].media);
+  // por mês
+  const pmes = {};
+  rets.forEach((r) => { const k = new Date(r.criado_em).toLocaleDateString('en-CA', { timeZone: FUSO }).slice(0, 7); pmes[k] = (pmes[k] || 0) + r.itens.reduce((s, i) => s + valor(i), 0); });
+  const meses = Object.keys(pmes).sort();
+  const maxMes = Math.max(1, ...Object.values(pmes));
+  // abaixo do mínimo
+  const abaixo = S.materiais.filter((m) => m.ativo && m.almoxarifado && Number(m.estoque_minimo) > 0 && saldoEstimado(m) != null && saldoEstimado(m) <= Number(m.estoque_minimo));
+  const barras = (lista, maxV, rot) => lista.map(([, x]) => rot(x, maxV)).join('');
+  const maxM = topMat[0]?.[1].v || topMat[0]?.[1].q || 1, maxC = topCol[0]?.[1].v || 1;
+  $('#painel').innerHTML = `<div class="kpis">
+      <div class="kpi"><small>Retiradas</small><b>${rets.length}</b></div>
+      <div class="kpi"><small>Valor estimado retirado</small><b>${fmtR(vTotal)}</b></div>
+      <div class="kpi"><small>Colaboradores atendidos</small><b>${colabs.size}</b></div>
+      <div class="kpi"><small>Média por colaborador</small><b>${fmtR(colabs.size ? vTotal / colabs.size : 0)}</b></div>
+      <div class="kpi ambar"><small>Aguardando baixa no Sienge</small><b>${pend}</b></div>
+      <div class="kpi ${abaixo.length ? 'ambar' : ''}"><small>Materiais abaixo do mínimo</small><b>${abaixo.length}</b></div>
+    </div>
+    <div class="card"><h2>Valor retirado por mês</h2>${meses.length ? `<div class="colunas">${meses.map((k) => `<div><b>${fmtR(pmes[k])}</b><i style="height:${(pmes[k] / maxMes) * 120}px"></i>${k.slice(5)}/${k.slice(2, 4)}</div>`).join('')}</div>` : '<p class="dica">Sem dados.</p>'}</div>
+    <div class="grade2">
+      <div class="card"><h2>Materiais mais retirados</h2><div class="barras">${barras(topMat, maxM, (x) => `<div class="barra" title="${esc(x.d)}"><span class="nome">${esc(x.d)}</span><span class="trilho"><i style="width:${((x.v || x.q) / maxM) * 100}%"></i></span><span class="v">${fmtQ(x.q)} ${esc(x.u)}${x.v ? ' · ' + fmtR(x.v) : ''}</span></div>`) || '<p class="dica">Sem dados.</p>'}</div></div>
+      <div class="card"><h2>Colaboradores que mais retiram</h2><div class="barras">${topCol.map(([id, x]) => `<div class="barra" style="cursor:pointer" onclick="ir('colaborador',{id:'${id}'})"><span class="nome">${esc(x.nome)}</span><span class="trilho"><i style="width:${(x.v / maxC) * 100}%"></i></span><span class="v">${x.n} ret. · ${fmtR(x.v)}</span></div>`).join('') || '<p class="dica">Sem dados.</p>'}</div></div>
+    </div>
+    <div class="grade2">
+      <div class="card"><h2>Média por função</h2><table class="tabela"><thead><tr><th>Função</th><th class="n">Pessoas</th><th class="n">Retiradas</th><th class="n">Média/pessoa</th></tr></thead><tbody>
+        ${funcoes.map(([f, x]) => `<tr><td>${esc(f)}</td><td class="n">${x.p.size}</td><td class="n">${x.n}</td><td class="n">${fmtR(x.media)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="card"><h2>Abaixo do estoque mínimo</h2>${abaixo.length ? `<table class="tabela"><tbody>${abaixo.map((m) => `<tr class="clica" onclick="ir('material',{id:'${m.id}'})"><td>${esc(m.descricao)}</td><td class="n alerta-min">${fmtQ(saldoEstimado(m))} / ${fmtQ(m.estoque_minimo)} ${esc(m.unidade)}</td></tr>`).join('')}</tbody></table>` : '<p class="dica">Nenhum. Defina o mínimo de cada material em "Materiais".</p>'}</div>
+    </div>
+    <p class="dica">Valores pelo custo médio do Sienge. Período: últimos ${dias} dias.</p>`;
+}
+
+// ============================================================
+//  EFETIVO — importa a planilha do RH (.xls/.xlsx/.csv)
+// ============================================================
+function telaEfetivo() {
+  const ativos = S.colaboradores.filter((c) => c.situacao === 'ativo');
+  app().innerHTML = `${topo({ titulo: 'Efetivo', sub: `${ativos.length} ativos · ${S.colaboradores.length - ativos.length} desligados` })}
+  <main class="pagina">
+    <div class="card">
+      <h2>${ico('upload')} Importar planilha do RH</h2>
+      <p class="dica" style="margin-top:0">Aceita .xls, .xlsx ou .csv. O app procura as colunas <b>matrícula/código/funcionário</b>, <b>nome</b>, <b>função/cargo</b> e <b>admissão</b>. Quem já existe é atualizado; ninguém é apagado.</p>
+      <input type="file" id="arq" accept=".xls,.xlsx,.csv" onchange="lerPlanilhaEfetivo(this.files[0])">
+      <div id="prev-ef"></div>
+    </div>
+    <div class="card">
+      <div class="linha-btns" style="margin-bottom:12px"><input type="search" placeholder="Buscar" oninput="listarEfetivo(this.value)" style="flex:1">
+        <button class="btn sec peq" onclick="novoColaborador()">${ico('mais')} Incluir</button></div>
+      <div id="lista-ef" class="lista"></div>
+    </div>
+  </main>`;
+  listarEfetivo('');
+}
+function listarEfetivo(q) {
+  q = semAcento(q);
+  const l = S.colaboradores.filter((c) => !q || semAcento(c.nome).includes(q) || String(c.matricula || '').includes(q))
+    .sort((a, b) => (a.situacao === b.situacao ? a.nome.localeCompare(b.nome) : a.situacao === 'ativo' ? -1 : 1)).slice(0, 300);
+  $('#lista-ef').innerHTML = l.map((c) => `<button class="linha" onclick="ir('colaborador',{id:'${c.id}'})" style="${c.situacao !== 'ativo' ? 'opacity:.55' : ''}"><span class="avatar">${esc(iniciais(c.nome))}</span>
+    <span class="meio"><b>${esc(c.nome)}</b><small>${esc(c.funcao || '')}${c.matricula ? ' · mat. ' + esc(c.matricula) : ''}</small></span>
+    <span class="lado">${c.situacao === 'ativo' ? '' : '<span class="selo cinza">desligado</span>'}<br><span class="link" onclick="event.stopPropagation();alternarSituacao('${c.id}')">${c.situacao === 'ativo' ? 'desligar' : 'reativar'}</span></span></button>`).join('') || '<div class="vazio">Ninguém.</div>';
+}
+async function alternarSituacao(id) {
+  const c = S.colaboradores.find((x) => x.id === id);
+  const nova = c.situacao === 'ativo' ? 'desligado' : 'ativo';
+  try { await api.salvarColaboradores([{ ...c, situacao: nova }]); c.situacao = nova; telaEfetivo(); } catch (e) { toast(traduzErro(e), 5000, 'erro'); }
+}
+function novoColaborador() {
+  abrirModal(`<h2>Incluir colaborador</h2>
+    <div class="campo"><label>Nome</label><input type="text" id="nc-nome"></div>
+    <div class="duas"><div class="campo"><label>Matrícula</label><input type="text" id="nc-mat"></div><div class="campo"><label>Função</label><input type="text" id="nc-fun"></div></div>
+    <div class="linha-btns"><button class="btn sec" onclick="fecharModal()">Cancelar</button><button class="btn" onclick="salvarNovoColab()">Salvar</button></div>`);
+}
+async function salvarNovoColab() {
+  const nome = $('#nc-nome').value.trim().toUpperCase(), matricula = normMatricula($('#nc-mat').value) || null;
+  if (!nome) return toast('Informe o nome.', 3000, 'erro');
+  if (matricula && S.colaboradores.some((c) => c.matricula === matricula)) return toast('Já existe alguém com esta matrícula.', 4000, 'erro');
+  const c = { id: novoId(), nome, matricula, funcao: $('#nc-fun').value.trim().toUpperCase(), situacao: 'ativo' };
+  try { await api.salvarColaboradores([c]); S.colaboradores.push(c); fecharModal(); telaEfetivo(); toast('Incluído.', 2500, 'ok'); } catch (e) { toast(traduzErro(e), 5000, 'erro'); }
+}
+
+// Leitura tolerante da planilha do RH (mesma ideia do Controle de Efetivo):
+// procura a linha de cabeçalho nas 15 primeiras linhas de cada aba.
+const COLS = {
+  nome: /^(nome( do (funcionario|colaborador|empregado))?|colaborador|funcionario nome)$/,
+  matricula: /^(matricula|mat|codigo|cod|cod\.? func\w*|funcionario|chapa|registro|re)$/,
+  funcao: /^(funcao|cargo|funcao\/cargo|descricao (da )?funcao|cbo funcao)$/,
+  admissao: /^(admissao|data (de )?admissao|dt\.? admissao)$/,
+  situacao: /^(situacao|status)$/,
+};
+function lerAba(linhas) {
+  for (let h = 0; h < Math.min(15, linhas.length); h++) {
+    const cab = (linhas[h] || []).map((v) => semAcento(v).replace(/[:.]+$/, '').replace(/\s+/g, ' '));
+    const idx = {};
+    for (const [k, re] of Object.entries(COLS)) { const i = cab.findIndex((c) => re.test(c)); if (i >= 0) idx[k] = i; }
+    if (idx.nome == null) { const i = cab.findIndex((c) => c.includes('nome')); if (i >= 0) idx.nome = i; }
+    if (idx.nome == null) continue;
+    const out = [];
+    for (const l of linhas.slice(h + 1)) {
+      const nome = String(l[idx.nome] ?? '').trim().replace(/\s+/g, ' ');
+      if (!nome || nome.length < 4 || /^total/i.test(nome)) continue;
+      let adm = idx.admissao != null ? l[idx.admissao] : null;
+      if (adm instanceof Date) adm = adm.toISOString().slice(0, 10);
+      else if (typeof adm === 'string' && /^\d{2}\/\d{2}\/\d{4}$/.test(adm.trim())) { const [d, m, a] = adm.trim().split('/'); adm = `${a}-${m}-${d}`; }
+      else adm = null;
+      const sit = idx.situacao != null ? semAcento(l[idx.situacao]) : '';
+      out.push({ nome: nome.toUpperCase(), matricula: idx.matricula != null ? normMatricula(l[idx.matricula]) || null : null,
+        funcao: idx.funcao != null ? String(l[idx.funcao] ?? '').trim().toUpperCase() : '', admissao: adm,
+        situacao: /demit|deslig|rescis|afast.*definit/.test(sit) ? 'desligado' : 'ativo' });
+    }
+    return { out, temMatricula: idx.matricula != null };
+  }
+  return null;
+}
+async function lerPlanilhaEfetivo(arq) {
+  if (!arq) return;
+  if (!window.XLSX) return toast('Biblioteca de planilha ainda carregando. Tente de novo em instantes.', 4000, 'erro');
+  const box = $('#prev-ef');
+  try {
+    const wb = XLSX.read(await arq.arrayBuffer(), { type: 'array', cellDates: true });
+    let lidos = [];
+    wb.SheetNames.forEach((n) => { const r = lerAba(XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: '' })); if (r) lidos.push(...r.out); });
+    // tira repetidos dentro da própria planilha
+    const vistos = new Set();
+    lidos = lidos.filter((p) => { const k = p.matricula || normNome(p.nome); if (vistos.has(k)) return false; vistos.add(k); return true; });
+    if (!lidos.length) { box.innerHTML = `<div class="alerta vermelho" style="margin-top:12px">Não achei a coluna "Nome" na planilha.</div>`; return; }
+    // casa com a base: 1º matrícula, 2º nome normalizado
+    const porMat = new Map(S.colaboradores.filter((c) => c.matricula).map((c) => [c.matricula, c]));
+    const porNome = new Map(S.colaboradores.map((c) => [normNome(c.nome), c]));
+    const novos = [], alterados = [], tocados = new Set();
+    for (const p of lidos) {
+      const c = (p.matricula && porMat.get(p.matricula)) || porNome.get(normNome(p.nome));
+      if (c) {
+        tocados.add(c.id);
+        const novo = { ...c, nome: p.nome, funcao: p.funcao || c.funcao, matricula: p.matricula || c.matricula, admissao: p.admissao || c.admissao, situacao: p.situacao, importado_em: new Date().toISOString() };
+        if (novo.nome !== c.nome || novo.funcao !== c.funcao || novo.matricula !== c.matricula || novo.situacao !== c.situacao || novo.admissao !== c.admissao) alterados.push(novo);
+        else alterados.push(null);
+      } else novos.push({ id: novoId(), ...p, importado_em: new Date().toISOString() });
+    }
+    const ausentes = S.colaboradores.filter((c) => c.situacao === 'ativo' && !tocados.has(c.id));
+    S.importacao = { novos, alterados: alterados.filter(Boolean), ausentes };
+    box.innerHTML = `<div class="alerta verde" style="margin-top:12px"><div><b>${lidos.length}</b> pessoas na planilha:
+      <b>${novos.length}</b> novas, <b>${S.importacao.alterados.length}</b> com alteração, ${lidos.length - novos.length - S.importacao.alterados.length} sem mudança.</div></div>
+      ${ausentes.length ? `<label style="display:flex;gap:8px;align-items:flex-start;margin-bottom:12px"><input type="checkbox" id="desl"> <span><b>${ausentes.length}</b> ativos no app não estão na planilha. Marcar como <b>desligados</b>? <small class="dica">(só marque se a planilha for o efetivo completo)</small><br><small>${ausentes.slice(0, 12).map((c) => esc(c.nome)).join(', ')}${ausentes.length > 12 ? '…' : ''}</small></span></label>` : ''}
+      ${novos.length ? `<p class="dica">Novos: ${novos.slice(0, 15).map((c) => esc(c.nome)).join(', ')}${novos.length > 15 ? '…' : ''}</p>` : ''}
+      <button class="btn bloco" id="b-imp" onclick="confirmarImportacao()">${ico('ok')} Confirmar importação</button>`;
+  } catch (e) { box.innerHTML = `<div class="alerta vermelho" style="margin-top:12px">Não consegui ler o arquivo: ${esc(e.message)}</div>`; }
+}
+async function confirmarImportacao() {
+  const im = S.importacao; if (!im) return;
+  const desl = $('#desl')?.checked ? im.ausentes.map((c) => ({ ...c, situacao: 'desligado' })) : [];
+  const linhas = [...im.novos, ...im.alterados, ...desl].map(({ id, matricula, nome, funcao, situacao, admissao, importado_em }) => ({ id, matricula, nome, funcao, situacao, admissao, importado_em: importado_em || null }));
+  if (!linhas.length) return toast('Nada para atualizar.', 3000);
+  const b = $('#b-imp'); b.disabled = true; b.textContent = 'Gravando…';
+  try {
+    await api.salvarColaboradores(linhas);
+    S.colaboradores = await api.colaboradores(); S.importacao = null;
+    toast(`Efetivo atualizado (${linhas.length} registros).`, 4000, 'ok'); telaEfetivo();
+  } catch (e) { toast(traduzErro(e), 6000, 'erro'); b.disabled = false; b.textContent = 'Confirmar importação'; }
+}
+
+// ============================================================
+//  MATERIAIS (admin)
+// ============================================================
+function telaMateriais() {
+  app().innerHTML = `${topo({ titulo: 'Materiais', sub: `${S.materiais.filter((m) => m.ativo && m.almoxarifado).length} no almoxarifado` })}
+  <main class="pagina larga">
+    <div class="alerta amarelo">${ico('caixa')}<div>Os materiais vieram do Sienge (código = insumo do Sienge). Marque como <b>Aplicação direta</b> o que não passa pelo almoxarifado (asfalto, brita, frete…): some da retirada e do estoque.</div></div>
+    <div class="card"><div class="filtros">
+      <input type="search" id="m-busca" placeholder="Buscar" oninput="listarMateriaisAdm()">
+      <select id="m-cat" onchange="listarMateriaisAdm()"><option value="">Todas</option>${CATEGORIAS.map((c) => `<option>${c}</option>`).join('')}</select>
+      <button class="btn peq" onclick="editarMaterial()">${ico('mais')} Novo material</button>
+    </div><div id="res-mats" class="rolar"></div></div>
+  </main>`;
+  listarMateriaisAdm();
+}
+function listarMateriaisAdm() {
+  const q = semAcento($('#m-busca').value), cat = $('#m-cat').value;
+  const l = S.materiais.filter((m) => (!cat || m.categoria === cat) && (!q || semAcento(m.descricao).includes(q) || String(m.codigo_sienge || '').startsWith(q)));
+  $('#res-mats').innerHTML = `<table class="tabela"><thead><tr><th>Cód.</th><th>Material</th><th>Un.</th><th>Categoria</th><th class="n">Mínimo</th><th class="n">Saldo Sienge</th></tr></thead><tbody>
+    ${l.map((m) => `<tr class="clica" onclick="editarMaterial('${m.id}')" style="${m.ativo ? '' : 'opacity:.5'}"><td>${esc(m.codigo_sienge ?? '')}</td><td>${esc(m.descricao)}</td><td>${esc(m.unidade)}</td>
+      <td><span class="selo ${esc(m.categoria)}">${esc(m.categoria)}</span></td><td class="n">${Number(m.estoque_minimo) ? fmtQ(m.estoque_minimo) : '—'}</td><td class="n">${m.saldo_sienge == null ? '—' : fmtQ(m.saldo_sienge)}</td></tr>`).join('')}</tbody></table>`;
+}
+function editarMaterial(id) {
+  const m = id ? matPorId(id) : { descricao: '', unidade: 'un', categoria: 'Consumo', estoque_minimo: 0, codigo_sienge: null, ativo: true };
+  abrirModal(`<h2>${id ? 'Editar material' : 'Novo material'}</h2>
+    <div class="campo"><label>Descrição</label><input type="text" id="em-desc" value="${esc(m.descricao)}"></div>
+    <div class="tres"><div class="campo"><label>Código Sienge</label><input type="number" id="em-cod" value="${esc(m.codigo_sienge ?? '')}" ${id && m.codigo_sienge ? 'disabled' : ''}></div>
+      <div class="campo"><label>Unidade</label><input type="text" id="em-un" value="${esc(m.unidade)}"></div>
+      <div class="campo"><label>Estoque mínimo</label><input type="number" id="em-min" min="0" step="any" value="${esc(Number(m.estoque_minimo) || '')}"></div></div>
+    <div class="campo"><label>Categoria</label><select id="em-cat">${CATEGORIAS.map((c) => `<option ${c === m.categoria ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+    <label style="display:flex;gap:8px;align-items:center;margin-bottom:14px"><input type="checkbox" id="em-ativo" ${m.ativo ? 'checked' : ''}> Ativo</label>
+    <div class="linha-btns"><button class="btn sec" onclick="fecharModal()">Cancelar</button><button class="btn" onclick="salvarMaterialForm('${id || ''}')">Salvar</button></div>`);
+}
+async function salvarMaterialForm(id) {
+  const cat = $('#em-cat').value;
+  const m = { descricao: $('#em-desc').value.trim(), unidade: $('#em-un').value.trim().toLowerCase() || 'un', categoria: cat, almoxarifado: cat !== 'Aplicação direta',
+    estoque_minimo: Number(String($('#em-min').value).replace(',', '.')) || 0, ativo: $('#em-ativo').checked };
+  if (!m.descricao) return toast('Informe a descrição.', 3000, 'erro');
+  if (!id) m.codigo_sienge = Number($('#em-cod').value) || null; else m.id = id;
+  try {
+    await api.salvarMaterial(m);
+    S.materiais = await api.materiais();
+    fecharModal(); toast('Material salvo.', 2500, 'ok');
+    desenhar(pilha[pilha.length - 1]);
+  } catch (e) { toast(traduzErro(e), 5000, 'erro'); }
+}
+
+// ============================================================
+//  USUÁRIOS (admin) — criação é no Supabase (Authentication → Add user)
+// ============================================================
+async function telaUsuarios() {
+  app().innerHTML = `${topo({ titulo: 'Usuários' })}<main class="pagina">
+    <div class="alerta amarelo">${ico('chave')}<div>Para incluir alguém: Supabase → Authentication → Users → <b>Add user</b> (e-mail e senha, "Auto Confirm"). A pessoa aparece aqui como almoxarife <b>bloqueada</b>: clique em Editar e marque "Ativo" para liberar.</div></div>
+    <div id="lista-us" class="lista"><div class="giro"></div></div></main>`;
+  try {
+    const us = await api.usuarios();
+    $('#lista-us').innerHTML = us.map((u) => `<div class="linha" style="cursor:default"><span class="avatar">${esc(iniciais(u.nome))}</span>
+      <span class="meio"><b>${esc(u.nome)}</b><small>${esc(u.email)} · ${u.papel === 'admin' ? 'Administrador' : 'Almoxarife'}${u.ativo ? '' : ' · BLOQUEADO'}</small></span>
+      <span class="lado"><button class="btn sec peq" onclick="editarUsuario('${u.id}')">Editar</button></span></div>`).join('');
+    S.usuarios = us;
+  } catch (e) { $('#lista-us').innerHTML = `<div class="alerta vermelho">${esc(traduzErro(e))}</div>`; }
+}
+function editarUsuario(id) {
+  const u = S.usuarios.find((x) => x.id === id);
+  abrirModal(`<h2>${esc(u.email)}</h2>
+    <div class="campo"><label>Nome</label><input type="text" id="eu-nome" value="${esc(u.nome)}"></div>
+    <div class="campo"><label>Função</label><input type="text" id="eu-fun" value="${esc(u.funcao)}"></div>
+    <div class="campo"><label>Acesso</label><select id="eu-papel"><option value="almoxarife" ${u.papel === 'almoxarife' ? 'selected' : ''}>Almoxarife</option><option value="admin" ${u.papel === 'admin' ? 'selected' : ''}>Administrador</option></select></div>
+    <label style="display:flex;gap:8px;align-items:center;margin-bottom:14px"><input type="checkbox" id="eu-ativo" ${u.ativo ? 'checked' : ''} ${u.id === S.perfil.id ? 'disabled' : ''}> Ativo (desmarque para bloquear)</label>
+    <div class="linha-btns"><button class="btn sec" onclick="fecharModal()">Cancelar</button><button class="btn" onclick="salvarUsuario('${id}')">Salvar</button></div>`);
+}
+async function salvarUsuario(id) {
+  const campos = { nome: $('#eu-nome').value.trim(), funcao: $('#eu-fun').value.trim(), papel: $('#eu-papel').value, ativo: $('#eu-ativo').checked };
+  if (id === S.perfil.id && campos.papel !== 'admin') return toast('Você não pode tirar o seu próprio acesso de administrador.', 4000, 'erro');
+  try { await api.salvarPerfil(id, campos); if (id === S.perfil.id) Object.assign(S.perfil, campos); fecharModal(); toast('Salvo.', 2500, 'ok'); telaUsuarios(); }
+  catch (e) { toast(traduzErro(e), 5000, 'erro'); }
+}
+
+// ============================================================
+//  PARTIDA
+// ============================================================
+(async function iniciar() {
+  api.iniciar();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  // link "esqueci minha senha" volta com #type=recovery
+  if (!DEMO && /type=recovery/.test(location.hash)) {
+    SB.db.auth.onAuthStateChange(async (ev) => {
+      if (ev !== 'PASSWORD_RECOVERY') return;
+      const s = prompt('Digite a nova senha (mínimo 8 caracteres):');
+      if (s && s.length >= 8) { try { await SB.novaSenha(s); toast('Senha alterada.', 4000, 'ok'); } catch (e) { toast(traduzErro(e), 5000, 'erro'); } }
+    });
+  }
+  try {
+    S.perfil = await api.perfilAtual();
+    if (S.perfil && (!S.perfil.ativo || S.perfil.removido_em)) { await api.sair(); S.perfil = null; }
+    if (S.perfil) await carregarBase();
+  } catch (e) { S.perfil = null; toast(traduzErro(e), 5000, 'erro'); }
+  const estado = { tela: S.perfil ? 'home' : 'login', params: {} };
+  history.replaceState(estado, ''); pilha = [estado];
+  desenhar(estado);
+  if (S.perfil) Fila.enviar();
+})();
+</script>
+</body>
+</html>

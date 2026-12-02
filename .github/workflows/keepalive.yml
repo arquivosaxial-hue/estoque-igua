@@ -1,0 +1,73 @@
+name: Manter Supabase ativo
+
+# O Supabase gratuito PAUSA o projeto depois de ~7 dias sem uso.
+# Fica VERMELHO se falhar — assim a gente fica sabendo, em vez de
+# descobrir com o app fora do ar.
+#
+# Precisa dos secrets (Settings → Secrets and variables → Actions):
+#   SUPABASE_URL       ex.: https://abcd1234.supabase.co
+#   SUPABASE_ANON_KEY  a Publishable key (sb_publishable_...)
+#
+# Lição da Dinâmica Natural: só um ping de leitura 2x por semana NÃO
+# bastou. Aqui são 3 horários por dia, o ping() GRAVA no banco e cada
+# execução toca banco, autenticação e REST.
+
+on:
+  schedule:
+    - cron: '0 11 * * *'      # 8h em Brasília
+    - cron: '0 17 * * *'      # 14h
+    - cron: '0 23 * * *'      # 20h
+  workflow_dispatch:          # botão "Run workflow" para testar na hora
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Conferir os secrets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::Faltam os secrets SUPABASE_URL e/ou SUPABASE_ANON_KEY."
+            exit 1
+          fi
+
+      - name: Banco, autenticação e REST
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          falhou=0
+
+          # 1. Banco: grava a marca do batimento (3 vezes, com pausa — um
+          #    pinguinho só a cada 8 horas pode não contar como uso).
+          for n in 1 2 3; do
+            codigo=$(curl -s -o r.txt -w "%{http_code}" -X POST "$SUPABASE_URL/rest/v1/rpc/ping" \
+              -H "apikey: $SUPABASE_ANON_KEY" -H "Content-Type: application/json" -d '{}')
+            echo "ping $n: HTTP $codigo — $(cat r.txt)"
+            [ "$codigo" -ge 400 ] && falhou=1
+            sleep 5
+          done
+
+          # 2. Autenticação (o serviço de login responde?)
+          codigo=$(curl -s -o /dev/null -w "%{http_code}" "$SUPABASE_URL/auth/v1/health" \
+            -H "apikey: $SUPABASE_ANON_KEY")
+          echo "auth/health: HTTP $codigo"
+          [ "$codigo" -ge 400 ] && falhou=1
+
+          # 3. REST: a tabela protegida DEVE recusar quem não fez login.
+          #    Isto é keepalive e teste de segurança no mesmo passo.
+          codigo=$(curl -s -o /dev/null -w "%{http_code}" "$SUPABASE_URL/rest/v1/retiradas?select=id&limit=1" \
+            -H "apikey: $SUPABASE_ANON_KEY")
+          echo "leitura anônima de retiradas: HTTP $codigo (esperado 401)"
+          if [ "$codigo" != "401" ] && [ "$codigo" != "403" ]; then
+            echo "::error::A tabela retiradas respondeu $codigo para quem não fez login. Confira as regras de acesso (RLS/grants)."
+            falhou=1
+          fi
+
+          if [ "$falhou" = "1" ]; then
+            echo "::error::Keepalive falhou — veja os códigos acima."
+            exit 1
+          fi
+          echo "Projeto ativo e protegido."
