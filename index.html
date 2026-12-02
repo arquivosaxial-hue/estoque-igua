@@ -230,7 +230,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 //  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
 //  (o GitHub confere — workflow "Conferir versão").
 // ============================================================
-const APP_VERSION = 'v0.1.0';
+const APP_VERSION = 'v0.2.0';
 const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
 const FUSO = 'America/Sao_Paulo';
@@ -378,6 +378,17 @@ const SB = {
   },
   async usuarios() { const { data, error } = await this.db.from('perfis').select('*').order('nome'); if (error) throw error; return data; },
   async salvarPerfil(id, campos) { const { error } = await this.db.from('perfis').update(campos).eq('id', id); if (error) throw error; },
+  // Leitura do Sienge (fase 2): gravada pelo script do escritório.
+  async movimentosSienge(materialId) {
+    const { data, error } = await this.db.from('sienge_movimentos').select('*').eq('material_id', materialId).order('data', { ascending: false }).limit(500);
+    if (error) throw error;
+    return data;
+  },
+  async ultimaLeituraSienge() {
+    const { data, error } = await this.db.from('sienge_leituras').select('*').order('quando', { ascending: false }).limit(1);
+    if (error) throw error;
+    return data[0] || null;
+  },
 };
 
 // ---------- Demo: mesmo contrato, tudo no localStorage deste aparelho.
@@ -492,6 +503,12 @@ const Demo = {
   },
   async usuarios() { return this.d.usuarios.map((u) => this._perfil(u)); },
   async salvarPerfil(id, campos) { Object.assign(this.d.usuarios.find((u) => u.id === id), campos); this.gravar(); },
+  async movimentosSienge(materialId) {
+    const m = this.d.materiais.find((x) => x.id === materialId);
+    if (!m || !m.saldo_sienge) return [];
+    return [{ sienge_id: 1, data: diaISO(-20), tipo: 'Compra', entrada: true, documento: 'REC', numero: '180046', serie: 'SU', quantidade: m.saldo_sienge, unidade: m.unidade, valor: (m.custo_medio || 0) * m.saldo_sienge, fornecedor: 'FORNECEDOR EXEMPLO' }];
+  },
+  async ultimaLeituraSienge() { return { quando: new Date().toISOString() }; },
   apagarTudo() { localStorage.removeItem(this.K); localStorage.removeItem(FILA_K); location.reload(); },
 };
 
@@ -1023,7 +1040,7 @@ async function telaEstoque() {
   app().innerHTML = `${topo({ titulo: 'Estoque', sub: `Almoxarifado · CC ${CENTRO_CUSTO}` })}
   <main class="pagina larga">
     <div class="alerta amarelo">${ico('caixa')}<div><b>Saldo estimado</b> = saldo do Sienge − retiradas registradas aqui que ainda não foram baixadas no Sienge.
-      Saldo do Sienge lido em ${esc(fmtData(S.materiais.map((m) => m.saldo_lido_em).filter(Boolean).sort().pop()) || '—')}.</div></div>
+      <span id="e-leitura">Saldo do Sienge lido em ${esc((() => { const u = S.materiais.map((m) => m.saldo_lido_em).filter(Boolean).sort().pop(); return u ? fmtDataHora(u) : '—'; })())}.</span></div></div>
     <div class="card"><div class="filtros">
       <input type="search" id="e-busca" placeholder="Buscar material ou código" oninput="listarEstoque()">
       <select id="e-cat" onchange="listarEstoque()"><option value="">Todas as categorias</option>${CATEGORIAS.filter((c) => c !== 'Aplicação direta').map((c) => `<option>${c}</option>`).join('')}</select>
@@ -1032,6 +1049,15 @@ async function telaEstoque() {
   </main>`;
   try { await carregarPendentes(); } catch (e) { toast(traduzErro(e), 4000, 'erro'); }
   listarEstoque();
+  // Avisa se a leitura automática do Sienge parou (mais de 2 dias sem ler).
+  try {
+    const l = await api.ultimaLeituraSienge();
+    const el = $('#e-leitura');
+    if (el && l) {
+      const velha = Date.now() - Date.parse(l.quando) > 2 * 864e5;
+      el.innerHTML = `Saldo do Sienge lido em <b>${esc(fmtDataHora(l.quando))}</b>.${velha ? ' <b style="color:#b42318">A leitura automática está parada — avise o administrador.</b>' : ''}`;
+    }
+  } catch { /* sem a tabela ainda: fica a data dos materiais */ }
 }
 function listarEstoque() {
   const q = semAcento($('#e-busca').value), cat = $('#e-cat').value, fl = $('#e-filtro').value;
@@ -1052,7 +1078,11 @@ async function telaMaterial({ id }) {
   app().innerHTML = `${topo({ titulo: m.descricao, sub: `Cód. Sienge ${m.codigo_sienge ?? '—'} · ${m.unidade}` })}
     <main class="pagina larga"><div id="det-mat"><div class="carregando" style="min-height:20vh"><div class="giro"></div></div></div></main>`;
   try {
-    const todas = (await api.retiradas({ de: diaISO(-365) })).filter((r) => !r.cancelada_em);
+    const [todasR, movs] = await Promise.all([api.retiradas({ de: diaISO(-365) }), api.movimentosSienge(id).catch(() => [])]);
+    const todas = todasR.filter((r) => !r.cancelada_em);
+    const entradas = movs.filter((x) => x.entrada);
+    const comprado12 = entradas.filter((x) => x.data >= diaISO(-365)).reduce((a, x) => a + Number(x.quantidade), 0);
+    const ultCompra = entradas[0]?.data || null;
     const usos = todas.flatMap((r) => r.itens.filter((i) => i.material_id === id).map((i) => ({ r, q: Number(i.quantidade) }))).sort((a, b) => a.r.criado_em.localeCompare(b.r.criado_em));
     const total = usos.reduce((s, u) => s + u.q, 0);
     const dias = usos.length ? Math.max(1, (Date.now() - Date.parse(usos[0].r.criado_em)) / 864e5) : 0;
@@ -1072,13 +1102,19 @@ async function telaMaterial({ id }) {
         <div class="kpi"><small>Intervalo médio entre retiradas</small><b>${intMedio == null ? '—' : fmtQ(Math.round(intMedio * 10) / 10)}</b> dias</div>
         <div class="kpi ${cobertura != null && cobertura < 15 ? 'ambar' : ''}"><small>Dá para quantos dias</small><b>${cobertura == null ? '—' : Math.floor(cobertura)}</b></div>
         <div class="kpi"><small>Custo médio (Sienge)</small><b style="font-size:20px">${m.custo_medio ? fmtR(m.custo_medio) : '—'}</b></div>
+        <div class="kpi"><small>Comprado em 12 meses (Sienge)</small><b>${fmtQ(comprado12)}</b> ${esc(m.unidade)}</div>
+        <div class="kpi"><small>Última compra</small><b style="font-size:20px">${ultCompra ? fmtData(ultCompra) : '—'}</b></div>
       </div>
       <div class="grade2">
         <div class="card"><h2>Quem mais retira</h2><div class="barras">${top.length ? top.map(([n, q]) => `<div class="barra"><span class="nome">${esc(n)}</span><span class="trilho"><i style="width:${(q / maxTop) * 100}%"></i></span><span class="v">${fmtQ(q)}</span></div>`).join('') : '<p class="dica">Sem retiradas.</p>'}</div></div>
         <div class="card"><h2>Retiradas</h2><div class="rolar" style="max-height:420px;overflow:auto"><table class="tabela"><thead><tr><th>Data</th><th>Colaborador</th><th class="n">Qtde</th></tr></thead><tbody>
           ${usos.slice().reverse().map((u) => `<tr><td>${fmtData(u.r.criado_em)}</td><td>${esc(u.r.colaborador_nome)}</td><td class="n">${fmtQ(u.q)}</td></tr>`).join('') || '<tr><td colspan="3" class="vazio">Nenhuma.</td></tr>'}</tbody></table></div></div>
       </div>
-      <p class="dica">Entradas por nota fiscal (pedidos de compra) entram aqui na fase 2, lidas do Sienge.</p>
+      <div class="card"><h2>Movimentações no Sienge (CC ${CENTRO_CUSTO})</h2><div class="rolar" style="max-height:420px;overflow:auto"><table class="tabela"><thead><tr><th>Data</th><th>Tipo</th><th>Documento</th><th>Fornecedor</th><th class="n">Qtde</th><th class="n">Valor</th></tr></thead><tbody>
+        ${movs.map((x) => `<tr><td>${fmtData(x.data)}</td><td>${x.entrada ? '<span class="selo lancada">entrada</span>' : '<span class="selo cinza">saída</span>'} ${esc(x.tipo)}</td>
+          <td>${esc([x.documento, x.numero].filter(Boolean).join(' '))}${x.serie ? ' / ' + esc(x.serie) : ''}</td><td>${esc(x.fornecedor)}</td>
+          <td class="n">${fmtQ(x.quantidade)} ${esc(x.unidade)}</td><td class="n">${fmtR(x.valor)}</td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhuma movimentação no Sienge.</td></tr>'}
+        </tbody></table></div><p class="dica">Lido do Sienge automaticamente pelo computador do escritório.</p></div>
       ${ehAdmin() ? `<button class="btn sec" onclick="editarMaterial('${m.id}')">${ico('caneta')} Editar material</button>` : ''}`;
   } catch (e) { $('#det-mat').innerHTML = `<div class="alerta vermelho">${esc(traduzErro(e))}</div>`; }
 }

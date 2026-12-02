@@ -40,6 +40,13 @@ Para testar no computador: `python -m http.server 5520` nesta pasta e abrir http
 2. **Materiais** → revisar categorias e marcar *Aplicação direta* o que não passa pelo almoxarifado; definir estoque mínimo dos principais.
 3. Ricardo entra no celular/tablet → **Minha rubrica** → desenha uma vez.
 
+## Leitura do Sienge (fase 2)
+- `sql/04-sienge-leitura.sql`: tabelas `sienge_movimentos` e `sienge_leituras` e a função `sienge_sincronizar()`, que só aceita a **chave de sincronização**.
+- `scripts/sincronizar_sienge.py`: lê no Sienge o saldo do CC 39 e as movimentações desde 2025 e manda para o Supabase. Credenciais só no computador do escritório, em `%USERPROFILE%\.axial\` (`sienge.env` e `estoque.env`). Registro em `%USERPROFILE%\.axial\estoque-sync.log`.
+- Tarefa agendada do Windows **"Estoque Iguá - ler Sienge"**: 7h, 12h e 17h. Se o computador estiver desligado, roda quando ligar.
+- Trocar a chave: `python scripts/sincronizar_sienge.py --nova-chave` e rodar no SQL Editor o comando que ele mostra.
+- O app avisa na tela Estoque se a leitura ficar mais de 2 dias parada.
+
 ## Publicar uma mudança
 Trocar `APP_VERSION` no `index.html` **e** `VERSION` no `sw.js` pelo mesmo número (o workflow "Conferir versão" fica vermelho se esquecer).
 
@@ -50,6 +57,6 @@ Trocar `APP_VERSION` no `index.html` **e** `VERSION` no `sw.js` pelo mesmo núme
 
 ## Fases
 1. ✅ App base, efetivo, retirada com rubrica, impressão Reg. 7.5.5, painel inicial.
-2. Leitura automática do Sienge: saldo do CC 39, entradas por NF, catálogo.
+2. ✅ Leitura automática do Sienge: saldo do CC 39, entradas por NF, material novo (02/12/2026).
 3. Baixa automática no Sienge (`POST /stock-movements`, tipo 99) por tarefa agendada — depois de acertar o saldo do CC 39, que hoje tem 226 entradas e nenhuma saída.
 4. Ficha de EPI por colaborador, empréstimo de ferramentas, inventário rotativo.
