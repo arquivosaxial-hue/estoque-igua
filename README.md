@@ -47,6 +47,13 @@ Para testar no computador: `python -m http.server 5520` nesta pasta e abrir http
 - Trocar a chave: `python scripts/sincronizar_sienge.py --nova-chave` e rodar no SQL Editor o comando que ele mostra.
 - O app avisa na tela Estoque se a leitura ficar mais de 2 dias parada.
 
+## Inventário (contagem física)
+- `sql/05-inventario.sql` (rodado em 02/12/2026): o admin abre um inventário em **Inventário → Abrir inventário**; o app guarda o saldo do Sienge daquele momento.
+- Quem conta digita a quantidade item por item no celular (salva sozinho; sem sinal, guarda no aparelho e envia depois). **Não vê o saldo do sistema**: a coluna nem é liberada para leitura.
+- Item achado que não está na lista: botão *Item que não está na lista*.
+- **Conferência** (só admin): contado × saldo do Sienge, diferença em quantidade e em R$, planilha CSV e impressão. Depois, *Fechar inventário*.
+- O acerto do saldo no Sienge é feito à parte.
+
 ## Publicar uma mudança
 Trocar `APP_VERSION` no `index.html` **e** `VERSION` no `sw.js` pelo mesmo número (o workflow "Conferir versão" fica vermelho se esquecer).
 
@@ -58,5 +65,6 @@ Trocar `APP_VERSION` no `index.html` **e** `VERSION` no `sw.js` pelo mesmo núme
 ## Fases
 1. ✅ App base, efetivo, retirada com rubrica, impressão Reg. 7.5.5, painel inicial.
 2. ✅ Leitura automática do Sienge: saldo do CC 39, entradas por NF, material novo (02/12/2026).
+   ✅ Inventário pelo app: contagem às cegas e conferência com o saldo do Sienge (v0.3.0).
 3. Baixa automática no Sienge (`POST /stock-movements`, tipo 99) por tarefa agendada — depois de acertar o saldo do CC 39, que hoje tem 226 entradas e nenhuma saída.
 4. Ficha de EPI por colaborador, empréstimo de ferramentas, inventário rotativo.

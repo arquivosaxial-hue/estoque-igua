@@ -175,6 +175,21 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 @media (max-width:860px){.grade2{grid-template-columns:1fr}}
 .rub-mini{height:34px;max-width:120px;object-fit:contain;background:#fff;border:1px solid #eee;border-radius:4px}
 .alerta-min{color:var(--vermelho);font-weight:700}
+/* ---------- inventário */
+.progresso{background:#edf1ef;border-radius:8px;height:12px;overflow:hidden;margin:6px 0 2px}
+.progresso i{display:block;height:100%;background:var(--axial);border-radius:8px;transition:width .3s}
+.cont-lista{display:grid;gap:8px}
+.cont-cat{font-weight:700;color:var(--axial-d);font-size:14px;margin:10px 2px 0}
+.cont-item{display:flex;gap:10px;align-items:center;background:#fff;border-radius:12px;padding:10px 12px;box-shadow:var(--sombra);border-left:5px solid transparent}
+.cont-item.ok{border-left-color:var(--axial)}
+.cont-item.pend{border-left-color:var(--ambar);background:#fffaf0}
+.cont-item .ci-info{flex:1;min-width:0}
+.cont-item .ci-info b{display:block;font-size:15px;line-height:1.25}
+.cont-item .ci-info small{display:block;color:var(--suave);font-size:12.5px}
+.cont-item .ci-qtd{width:92px;flex:none;text-align:center;font-size:20px;font-weight:700;padding:8px 6px}
+.cont-item .ci-un{width:30px;flex:none;color:var(--suave);font-size:13px}
+.cont-item .ci-mais{flex:none;border:0;background:#eef0f2;border-radius:10px;width:40px;height:44px;cursor:pointer;font-size:18px;color:var(--suave)}
+.dif-pos{color:#1d6b3d;font-weight:700}.dif-neg{color:var(--vermelho);font-weight:700}
 
 .fundo-modal{position:fixed;inset:0;background:rgba(10,30,22,.5);z-index:50;display:flex;align-items:flex-end;justify-content:center}
 @media (min-width:640px){.fundo-modal{align-items:center}}
@@ -230,7 +245,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 //  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
 //  (o GitHub confere — workflow "Conferir versão").
 // ============================================================
-const APP_VERSION = 'v0.2.0';
+const APP_VERSION = 'v0.3.0';
 const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
 const FUSO = 'America/Sao_Paulo';
@@ -256,6 +271,7 @@ const IC = {
   mais:'<path d="M5 12h14"/><path d="M12 5v14"/>',
   upload:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>',
   nuvem:'<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
+  contagem:'<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m9 14 2 2 4-4"/>',
   baixar:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
 };
 const ico = (n, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ''}</svg>`;
@@ -389,7 +405,30 @@ const SB = {
     if (error) throw error;
     return data[0] || null;
   },
+  // Inventário (sql/05). Saldo do Sienge não vem aqui: só na conferência (admin).
+  async inventarios() {
+    const { data, error } = await this.db.from('inventarios').select('*, inventario_itens(quantidade)').order('criado_em', { ascending: false });
+    if (error) throw error;
+    return data.map((i) => ({ ...i, total: i.inventario_itens.length, contados: i.inventario_itens.filter((x) => x.quantidade != null).length }));
+  },
+  async inventario(id) {
+    const { data, error } = await this.db.from('inventarios').select('*').eq('id', id).single();
+    if (error) throw error;
+    const it = await this.db.from('inventario_itens').select(INV_COLS).eq('inventario_id', id).order('ordem').order('descricao').range(0, 4999);
+    if (it.error) throw it.error;
+    return { ...data, itens: it.data };
+  },
+  async abrirInventario(titulo, escopo) { const { data, error } = await this.db.rpc('inventario_abrir', { p_titulo: titulo, p_escopo: escopo }); if (error) throw error; return data; },
+  async contarItem(id, qtd, local, obs) { const { data, error } = await this.db.rpc('inventario_contar', { p_item: id, p_qtd: qtd, p_local: local, p_obs: obs }); if (error) throw error; return data; },
+  async itemExtra(inv, d) {
+    const { data, error } = await this.db.rpc('inventario_extra', { p_inv: inv, p_desc: d.descricao, p_un: d.unidade, p_qtd: d.quantidade, p_local: d.local, p_obs: d.obs });
+    if (error) throw error; return data;
+  },
+  async apagarExtra(id) { const { error } = await this.db.rpc('inventario_apagar_extra', { p_item: id }); if (error) throw error; },
+  async statusInventario(id, st) { const { error } = await this.db.rpc('inventario_status', { p_inv: id, p_status: st }); if (error) throw error; },
+  async conferencia(id) { const { data, error } = await this.db.rpc('inventario_conferencia', { p_inv: id }); if (error) throw error; return data; },
 };
+const INV_COLS = 'id,inventario_id,material_id,codigo_sienge,descricao,unidade,categoria,extra,quantidade,local,obs,contado_por_nome,contado_em,ordem';
 
 // ---------- Demo: mesmo contrato, tudo no localStorage deste aparelho.
 const Demo = {
@@ -509,6 +548,58 @@ const Demo = {
     return [{ sienge_id: 1, data: diaISO(-20), tipo: 'Compra', entrada: true, documento: 'REC', numero: '180046', serie: 'SU', quantidade: m.saldo_sienge, unidade: m.unidade, valor: (m.custo_medio || 0) * m.saldo_sienge, fornecedor: 'FORNECEDOR EXEMPLO' }];
   },
   async ultimaLeituraSienge() { return { quando: new Date().toISOString() }; },
+  // Inventário no modo demonstração.
+  _eu() { return this.d.usuarios.find((u) => u.id === this.d.sessao); },
+  _inv(id) { this.d.inventarios = this.d.inventarios || []; this.d.invItens = this.d.invItens || []; return this.d.inventarios.find((i) => i.id === id); },
+  async inventarios() {
+    this._inv();
+    return this.d.inventarios.slice().sort((a, b) => b.criado_em.localeCompare(a.criado_em)).map((i) => {
+      const its = this.d.invItens.filter((x) => x.inventario_id === i.id);
+      return { ...i, total: its.length, contados: its.filter((x) => x.quantidade != null).length };
+    });
+  },
+  async inventario(id) {
+    const i = this._inv(id);
+    const sem = ({ saldo_sienge, custo_medio, ...r }) => r;   // igual ao banco: quem conta não recebe o saldo
+    return { ...i, itens: this.d.invItens.filter((x) => x.inventario_id === id).sort((a, b) => a.ordem - b.ordem || a.descricao.localeCompare(b.descricao)).map(sem) };
+  },
+  async abrirInventario(titulo, escopo) {
+    this._inv();
+    if (this._eu()?.papel !== 'admin') throw new Error('Só o administrador abre inventário.');
+    if (this.d.inventarios.some((i) => i.status === 'aberto')) throw new Error('Já existe um inventário aberto. Feche-o antes de abrir outro.');
+    const id = novoId(); const usados = new Set(this.d.retiradas.flatMap((r) => r.itens.map((x) => x.material_id)));
+    this.d.inventarios.push({ id, numero: this.d.inventarios.length + 1, titulo, escopo, status: 'aberto', criado_em: new Date().toISOString(), criado_por_nome: this._eu().nome, fechado_em: null, fechado_por_nome: null });
+    const ord = ['EPI', 'Ferramenta', 'Consumo'];
+    this.d.materiais.filter((m) => m.ativo && m.almoxarifado && (escopo === 'todos' || m.saldo_sienge > 0 || usados.has(m.id)))
+      .sort((a, b) => ord.indexOf(a.categoria) - ord.indexOf(b.categoria) || a.descricao.toUpperCase().localeCompare(b.descricao.toUpperCase()))
+      .forEach((m, k) => this.d.invItens.push({ id: novoId(), inventario_id: id, material_id: m.id, codigo_sienge: m.codigo_sienge, descricao: m.descricao, unidade: m.unidade, categoria: m.categoria,
+        extra: false, saldo_sienge: m.saldo_sienge, custo_medio: m.custo_medio, quantidade: null, local: '', obs: '', contado_por_nome: null, contado_em: null, ordem: k + 1 }));
+    this.gravar(); return id;
+  },
+  async contarItem(id, qtd, local, obs) {
+    const it = this.d.invItens.find((x) => x.id === id);
+    if (this._inv(it.inventario_id).status !== 'aberto') throw new Error('Este inventário já foi fechado.');
+    const quando = qtd == null ? null : new Date().toISOString(), nome = qtd == null ? null : this._eu().nome;
+    Object.assign(it, { quantidade: qtd, local: local || '', obs: obs || '', contado_por_nome: nome, contado_em: quando }); this.gravar();
+    return { contado_por_nome: nome, contado_em: quando };
+  },
+  async itemExtra(inv, d) {
+    if (this._inv(inv).status !== 'aberto') throw new Error('Este inventário já foi fechado.');
+    const id = novoId();
+    this.d.invItens.push({ id, inventario_id: inv, material_id: null, codigo_sienge: null, descricao: d.descricao.toUpperCase(), unidade: d.unidade || 'un', categoria: 'Fora da lista', extra: true,
+      saldo_sienge: null, custo_medio: null, quantidade: d.quantidade, local: d.local || '', obs: d.obs || '', contado_por_nome: this._eu().nome, contado_em: new Date().toISOString(), ordem: 100000 });
+    this.gravar(); return id;
+  },
+  async apagarExtra(id) { this.d.invItens = this.d.invItens.filter((x) => !(x.id === id && x.extra)); this.gravar(); },
+  async statusInventario(id, st) {
+    if (this._eu()?.papel !== 'admin') throw new Error('Só o administrador fecha ou reabre o inventário.');
+    if (st === 'aberto' && this.d.inventarios.some((i) => i.status === 'aberto' && i.id !== id)) throw new Error('Já existe outro inventário aberto.');
+    Object.assign(this._inv(id), { status: st, fechado_em: st === 'fechado' ? new Date().toISOString() : null, fechado_por_nome: st === 'fechado' ? this._eu().nome : null }); this.gravar();
+  },
+  async conferencia(id) {
+    if (this._eu()?.papel !== 'admin') throw new Error('Só o administrador vê a conferência.');
+    this._inv(); return this.d.invItens.filter((x) => x.inventario_id === id).sort((a, b) => a.ordem - b.ordem);
+  },
   apagarTudo() { localStorage.removeItem(this.K); localStorage.removeItem(FILA_K); location.reload(); },
 };
 
@@ -582,10 +673,11 @@ window.addEventListener('popstate', (e) => {
 });
 function voltar() { history.back(); }
 
-const TELAS_ADMIN = ['efetivo', 'materiais', 'usuarios', 'material'];
+const TELAS_ADMIN = ['efetivo', 'materiais', 'usuarios', 'material', 'conferencia'];
 function desenhar({ tela, params }) {
   const telas = { login: telaLogin, home: telaHome, retirada: telaRetirada, sucesso: telaSucesso, retiradas: telaRetiradas, estoque: telaEstoque,
-    material: telaMaterial, colaborador: telaColaborador, efetivo: telaEfetivo, materiais: telaMateriais, painel: telaPainel, usuarios: telaUsuarios, rubrica: telaMinhaRubrica };
+    material: telaMaterial, colaborador: telaColaborador, efetivo: telaEfetivo, materiais: telaMateriais, painel: telaPainel, usuarios: telaUsuarios, rubrica: telaMinhaRubrica,
+    inventarios: telaInventarios, contagem: telaContagem, conferencia: telaConferencia };
   if (!S.perfil) tela = 'login';
   else if (tela === 'login') tela = 'home';
   if (TELAS_ADMIN.includes(tela) && tela !== 'material' && !ehAdmin()) tela = 'home';
@@ -679,6 +771,7 @@ function telaHome() {
       ${acao('retiradas', 'lista', 'Retiradas', 'Histórico, baixa no Sienge e impressão do Reg. 7.5.5', '--cor:#1B7BB8;--cor-bg:#e8f2fa')}
       ${acao('estoque', 'caixa', 'Estoque', 'Saldo, mínimo e histórico de cada material', '--cor:#c6701a;--cor-bg:#fdf1e3')}
       ${acao('painel', 'grafico', 'Painel', 'Consumo por material, colaborador e mês', '--cor:#5b3fa0;--cor-bg:#efe9fb')}
+      ${acao('inventarios', 'contagem', 'Inventário', 'Contagem física do almoxarifado', '--cor:#0b6b4f;--cor-bg:#e6f5ec')}
       ${ehAdmin() ? acao('efetivo', 'pessoas', 'Efetivo', `${ativos} ativos · importar planilha do RH`, '--cor:#2e9e5b;--cor-bg:#e6f5ec') : ''}
       ${ehAdmin() ? acao('materiais', 'caixa', 'Materiais', 'Cadastro, categoria e estoque mínimo', '--cor:#155F8F;--cor-bg:#e8f2fa') : ''}
       ${ehAdmin() ? acao('usuarios', 'chave', 'Usuários', 'Quem acessa o app', '--cor:#4a5560;--cor-bg:#eef0f2') : ''}
@@ -1375,6 +1468,245 @@ async function salvarMaterialForm(id) {
     fecharModal(); toast('Material salvo.', 2500, 'ok');
     desenhar(pilha[pilha.length - 1]);
   } catch (e) { toast(traduzErro(e), 5000, 'erro'); }
+}
+
+// ============================================================
+//  INVENTÁRIO — contagem física às cegas (quem conta não vê o saldo do Sienge)
+// ============================================================
+const PEND_K = 'ei_inv_pend_v1';   // contagens que não subiram (sem sinal): {itemId: {q, l, o}}
+const lerPend = () => { try { return JSON.parse(localStorage.getItem(PEND_K)) || {}; } catch { return {}; } };
+const gravarPend = (p) => { try { localStorage.setItem(PEND_K, JSON.stringify(p)); } catch { /* sem espaço: fica só na tela */ } };
+// "1,5" e "1.5" = um e meio (teclado do celular pode mostrar ponto); "1.250,5" = mil duzentos e cinquenta e meio.
+const numBR = (v) => { let t = String(v ?? '').trim().replace(/\s/g, ''); if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.'); return t === '' ? null : Number(t); };
+const qtdBR = (n) => (n == null ? '' : String(Number(n)).replace('.', ','));
+
+async function telaInventarios() {
+  app().innerHTML = `${topo({ titulo: 'Inventário', sub: 'Contagem física do almoxarifado' })}<main class="pagina">
+    <div class="alerta amarelo">${ico('contagem')}<div>Quem conta <b>não vê o saldo do sistema</b>: conta o que está na prateleira. ${ehAdmin() ? 'Na conferência você compara com o saldo do Sienge do dia em que o inventário foi aberto.' : 'O administrador confere depois.'}</div></div>
+    ${ehAdmin() ? `<button class="btn" style="margin-bottom:14px" onclick="novoInventario()">${ico('mais')} Abrir inventário</button>` : ''}
+    <div id="lista-inv" class="lista"><div class="giro"></div></div></main>`;
+  try {
+    const l = await api.inventarios();
+    $('#lista-inv').innerHTML = l.length ? l.map((i) => `<button class="linha" onclick="ir('contagem',{id:'${i.id}'})">
+      <span class="meio"><b>nº ${i.numero} · ${esc(i.titulo)}</b><small>Aberto em ${fmtData(i.criado_em)} por ${esc(i.criado_por_nome)}${i.fechado_em ? ` · fechado em ${fmtData(i.fechado_em)}` : ''}</small>
+        <span class="progresso"><i style="width:${i.total ? (i.contados / i.total) * 100 : 0}%"></i></span></span>
+      <span class="lado"><span class="selo ${i.status === 'aberto' ? 'pendente' : 'lancada'}">${i.status === 'aberto' ? 'em contagem' : 'fechado'}</span><br>${i.contados} de ${i.total}</span></button>`).join('')
+      : `<div class="vazio">Nenhum inventário ainda.${ehAdmin() ? ' Clique em "Abrir inventário".' : ' Peça ao administrador para abrir um.'}</div>`;
+  } catch (e) { $('#lista-inv').innerHTML = `<div class="alerta vermelho">${esc(traduzErro(e))}</div>`; }
+}
+function novoInventario() {
+  abrirModal(`<h2>Abrir inventário</h2>
+    <div class="campo"><label>Título</label><input type="text" id="ni-tit" value="Inventário inicial CC ${CENTRO_CUSTO} — ${fmtData(new Date().toISOString())}"></div>
+    <div class="campo"><label>Quais materiais entram</label><select id="ni-esc">
+      <option value="movimento">Só os que já tiveram saída ou entrada no estoque (recomendado)</option>
+      <option value="todos">Todos os materiais do almoxarifado</option></select></div>
+    <p class="dica">O app guarda o saldo do Sienge de agora para a conferência. Só dá para ter um inventário aberto por vez.</p>
+    <div class="linha-btns"><button class="btn sec" onclick="fecharModal()">Cancelar</button><button class="btn" id="ni-btn" onclick="confirmarNovoInventario()">Abrir</button></div>`);
+}
+async function confirmarNovoInventario() {
+  const b = $('#ni-btn'); b.disabled = true;
+  try { const id = await api.abrirInventario($('#ni-tit').value.trim(), $('#ni-esc').value); fecharModal(); ir('contagem', { id }); }
+  catch (e) { b.disabled = false; toast(traduzErro(e), 5000, 'erro'); }
+}
+
+async function telaContagem({ id }) {
+  app().innerHTML = `${topo({ titulo: 'Contagem', sub: 'Carregando…' })}<main class="pagina"><div class="carregando" style="min-height:30vh"><div class="giro"></div></div></main>`;
+  try { S.inv = await api.inventario(id); } catch (e) { app().innerHTML = `${topo({ titulo: 'Contagem' })}<main class="pagina"><div class="alerta vermelho">${esc(traduzErro(e))}</div></main>`; return; }
+  const inv = S.inv, aberto = inv.status === 'aberto';
+  app().innerHTML = `${topo({ titulo: `Inventário nº ${inv.numero}`, sub: inv.titulo })}
+  <main class="pagina">
+    ${aberto ? '' : `<div class="alerta amarelo">${ico('ok')}<div>Inventário <b>fechado</b> em ${fmtData(inv.fechado_em)} por ${esc(inv.fechado_por_nome || '')}. Só consulta.</div></div>`}
+    <div class="card" style="position:sticky;top:0;z-index:5">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><b id="ct-prog"></b><span id="ct-pend" class="dica"></span></div>
+      <div class="progresso"><i id="ct-barra"></i></div>
+      <div class="filtros" style="margin:10px 0 0">
+        <input type="search" id="ct-busca" placeholder="Buscar material ou código" oninput="listarContagem()">
+        <select id="ct-cat" onchange="listarContagem()"><option value="">Todas</option><option>EPI</option><option>Ferramenta</option><option>Consumo</option><option>Fora da lista</option></select>
+        <select id="ct-sit" onchange="listarContagem()"><option value="">Todos</option><option value="falta">Faltam contar</option><option value="ok">Já contados</option></select>
+      </div>
+    </div>
+    <div id="ct-lista" class="cont-lista"></div>
+    <div class="linha-btns" style="margin-top:16px">
+      ${aberto ? `<button class="btn sec" onclick="itemForaLista()">${ico('mais')} Item que não está na lista</button>` : ''}
+      ${ehAdmin() ? `<button class="btn" onclick="ir('conferencia',{id:'${inv.id}'})">${ico('grafico')} Conferência</button>` : ''}
+    </div>
+    <p class="dica">Digite a quantidade que existe hoje (0 se não tiver) e passe para o próximo: salva sozinho. Para desfazer, apague o número. Sem sinal, fica guardado no aparelho e sobe quando voltar.</p>
+  </main>`;
+  listarContagem(); progressoContagem(); reenviarContagens();
+}
+function progressoContagem() {
+  const its = S.inv.itens, n = its.filter((x) => x.quantidade != null).length, pend = Object.keys(lerPend()).filter((k) => its.some((x) => x.id === k)).length;
+  $('#ct-prog').textContent = `${n} de ${its.length} contados`;
+  $('#ct-barra').style.width = `${its.length ? (n / its.length) * 100 : 0}%`;
+  $('#ct-pend').innerHTML = pend ? `<button class="link" onclick="reenviarContagens(true)">${pend} sem enviar · tentar agora</button>` : '';
+}
+function listarContagem() {
+  const q = semAcento($('#ct-busca').value), cat = $('#ct-cat').value, sit = $('#ct-sit').value, aberto = S.inv.status === 'aberto', pend = lerPend();
+  const l = S.inv.itens.filter((x) => (!cat || x.categoria === cat) && (!q || semAcento(x.descricao).includes(q) || String(x.codigo_sienge || '').startsWith(q))
+    && (sit === 'falta' ? x.quantidade == null && !pend[x.id] : sit === 'ok' ? x.quantidade != null || pend[x.id] : true));
+  let cat0 = null;
+  $('#ct-lista').innerHTML = l.map((x) => {
+    const p = pend[x.id], qv = p ? p.q : x.quantidade;
+    const cab = x.categoria !== cat0 ? `<div class="cont-cat">${esc((cat0 = x.categoria))}</div>` : '';
+    return `${cab}<div class="cont-item ${p ? 'pend' : x.quantidade != null ? 'ok' : ''}" id="ci-${x.id}">
+      <div class="ci-info"><b>${esc(x.descricao)}</b><small>${x.codigo_sienge ? 'cód. ' + esc(x.codigo_sienge) + ' · ' : ''}${esc(x.unidade)}${(p ? p.l : x.local) ? ' · ' + esc(p ? p.l : x.local) : ''}${(p ? p.o : x.obs) ? ' · ' + esc(p ? p.o : x.obs) : ''}</small>
+        <small class="ci-quem">${p ? 'guardado no aparelho, falta enviar' : x.contado_em ? `${esc(x.contado_por_nome || '')} · ${fmtDataHora(x.contado_em)}` : ''}</small></div>
+      <input class="ci-qtd" type="text" inputmode="decimal" autocomplete="off" placeholder="—" value="${esc(qtdBR(qv))}" ${aberto ? '' : 'disabled'}
+        onchange="salvarContagem('${x.id}')" onkeydown="if(event.key==='Enter'){event.preventDefault();proximaContagem(this)}">
+      <span class="ci-un">${esc(x.unidade)}</span>
+      ${aberto ? `<button class="ci-mais" onclick="detalheContagem('${x.id}')" aria-label="Local e observação">…</button>` : ''}
+    </div>`;
+  }).join('') || '<div class="vazio">Nada com esse filtro.</div>';
+}
+function proximaContagem(el) {
+  el.blur();
+  const ins = $$('.ci-qtd:not([disabled])'), i = ins.indexOf(el);
+  if (ins[i + 1]) { ins[i + 1].focus(); ins[i + 1].scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+}
+async function salvarContagem(itemId, local, obs) {
+  const x = S.inv.itens.find((i) => i.id === itemId), row = $(`#ci-${itemId}`);
+  const inp = row?.querySelector('.ci-qtd');
+  const q = inp ? numBR(inp.value) : x.quantidade;
+  if (q != null && (!Number.isFinite(q) || q < 0)) { toast('Quantidade inválida.', 3000, 'erro'); if (inp) inp.value = qtdBR(x.quantidade); return; }
+  const l = local ?? x.local, o = obs ?? x.obs;
+  const pend = lerPend(); pend[itemId] = { q, l, o }; gravarPend(pend);
+  row?.classList.add('pend'); row?.classList.remove('ok');
+  await enviarContagem(itemId);
+  progressoContagem();
+}
+async function enviarContagem(itemId) {
+  const pend = lerPend(), p = pend[itemId]; if (!p) return true;
+  const x = S.inv?.itens.find((i) => i.id === itemId);
+  try {
+    const r = await api.contarItem(itemId, p.q, p.l, p.o);
+    delete pend[itemId]; gravarPend(pend);
+    if (x) Object.assign(x, { quantidade: p.q, local: p.l || '', obs: p.o || '', contado_por_nome: r?.contado_por_nome ?? null, contado_em: r?.contado_em ?? null });
+    const row = $(`#ci-${itemId}`);
+    if (row) { row.classList.remove('pend'); row.classList.toggle('ok', p.q != null); const qm = row.querySelector('.ci-quem'); if (qm) qm.textContent = r?.contado_em ? `${r.contado_por_nome} · ${fmtDataHora(r.contado_em)}` : ''; }
+    return true;
+  } catch (e) {
+    const msg = traduzErro(e);
+    if (/fechado|não encontrado|negativa/i.test(msg)) { delete pend[itemId]; gravarPend(pend); toast(msg, 5000, 'erro'); }   // não adianta tentar de novo
+    else toast('Sem conexão: a contagem ficou guardada no aparelho.', 3000);
+    return false;
+  }
+}
+async function reenviarContagens(avisar) {
+  const ids = Object.keys(lerPend()); if (!ids.length) return;
+  let ok = 0; for (const id of ids) if (await enviarContagem(id)) ok++;
+  if (S.inv && $('#ct-prog')) progressoContagem();
+  if (avisar) toast(ok === ids.length ? 'Tudo enviado.' : `${ids.length - ok} ainda sem enviar.`, 3000, ok === ids.length ? 'ok' : 'erro');
+}
+window.addEventListener('online', () => reenviarContagens());
+function detalheContagem(itemId) {
+  const x = S.inv.itens.find((i) => i.id === itemId), p = lerPend()[itemId];
+  abrirModal(`<h2>${esc(x.descricao)}</h2>
+    <div class="campo"><label>Local (prateleira, contêiner…)</label><input type="text" id="dc-local" maxlength="120" value="${esc(p ? p.l : x.local)}"></div>
+    <div class="campo"><label>Observação</label><input type="text" id="dc-obs" maxlength="300" value="${esc(p ? p.o : x.obs)}" placeholder="ex.: 2 com defeito"></div>
+    ${x.extra ? `<button class="link" style="color:var(--vermelho);margin-bottom:12px" onclick="apagarExtraInv('${x.id}')">Apagar este item (lançado por engano)</button>` : ''}
+    <div class="linha-btns"><button class="btn sec" onclick="fecharModal()">Cancelar</button>
+      <button class="btn" onclick="const l=$('#dc-local').value,o=$('#dc-obs').value;fecharModal();salvarContagem('${itemId}',l,o).then(listarContagem)">Salvar</button></div>`);
+}
+function itemForaLista() {
+  abrirModal(`<h2>Item que não está na lista</h2>
+    <div class="campo"><label>Material</label><input type="text" id="fl-desc" maxlength="200" placeholder="nome do material"></div>
+    <div class="tres"><div class="campo"><label>Quantidade</label><input type="text" inputmode="decimal" id="fl-qtd"></div>
+      <div class="campo"><label>Unidade</label><input type="text" id="fl-un" value="un"></div>
+      <div class="campo"><label>Local</label><input type="text" id="fl-local"></div></div>
+    <div class="campo"><label>Observação</label><input type="text" id="fl-obs" placeholder="ex.: código na etiqueta, estado"></div>
+    <div class="linha-btns"><button class="btn sec" onclick="fecharModal()">Cancelar</button><button class="btn" id="fl-btn" onclick="salvarForaLista()">Incluir</button></div>`);
+  setTimeout(() => $('#fl-desc')?.focus(), 50);
+}
+async function salvarForaLista() {
+  const d = { descricao: $('#fl-desc').value.trim(), quantidade: numBR($('#fl-qtd').value), unidade: $('#fl-un').value.trim().toLowerCase(), local: $('#fl-local').value.trim(), obs: $('#fl-obs').value.trim() };
+  if (!d.descricao) return toast('Escreva o nome do material.', 3000, 'erro');
+  if (d.quantidade == null || !Number.isFinite(d.quantidade) || d.quantidade < 0) return toast('Informe a quantidade.', 3000, 'erro');
+  $('#fl-btn').disabled = true;
+  try { await api.itemExtra(S.inv.id, d); fecharModal(); toast('Incluído.', 2000, 'ok'); S.inv = await api.inventario(S.inv.id); listarContagem(); progressoContagem(); }
+  catch (e) { $('#fl-btn').disabled = false; toast(traduzErro(e), 5000, 'erro'); }
+}
+async function apagarExtraInv(itemId) {
+  if (!confirm('Apagar este item da contagem?')) return;
+  try { await api.apagarExtra(itemId); fecharModal(); S.inv = await api.inventario(S.inv.id); listarContagem(); progressoContagem(); }
+  catch (e) { toast(traduzErro(e), 5000, 'erro'); }
+}
+
+// Conferência (admin): contagem × saldo do Sienge na abertura.
+async function telaConferencia({ id }) {
+  app().innerHTML = `${topo({ titulo: 'Conferência do inventário' })}<main class="pagina larga"><div id="cf-corpo"><div class="giro"></div></div></main>`;
+  try {
+    const [inv, rows] = await Promise.all([api.inventario(id), api.conferencia(id)]);
+    S.conf = { inv, rows: rows.map((r) => {
+      const saldo = Number(r.saldo_sienge || 0), cont = r.quantidade == null ? null : Number(r.quantidade);
+      const dif = cont == null ? null : cont - saldo;
+      return { ...r, saldo, cont, dif, valor: dif == null || r.custo_medio == null ? null : dif * Number(r.custo_medio) };
+    }) };
+  } catch (e) { $('#cf-corpo').innerHTML = `<div class="alerta vermelho">${esc(traduzErro(e))}</div>`; return; }
+  const { inv, rows } = S.conf, aberto = inv.status === 'aberto';
+  const cont = rows.filter((r) => r.cont != null), comDif = cont.filter((r) => Math.abs(r.dif) > 1e-9);
+  const sobra = comDif.reduce((a, r) => a + (r.valor > 0 ? r.valor : 0), 0), falta = comDif.reduce((a, r) => a + (r.valor < 0 ? r.valor : 0), 0);
+  $('#cf-corpo').innerHTML = `
+    <p class="dica" style="margin-top:0">nº ${inv.numero} · ${esc(inv.titulo)} · saldo do Sienge de ${fmtDataHora(inv.criado_em)} · ${aberto ? '<b>em contagem</b>' : `fechado em ${fmtData(inv.fechado_em)}`}</p>
+    <div class="kpis">
+      <div class="kpi"><small>Contados</small><b>${cont.length}</b> de ${rows.length}</div>
+      <div class="kpi ${comDif.length ? 'ambar' : ''}"><small>Com diferença</small><b>${comDif.length}</b></div>
+      <div class="kpi"><small>Sobra (vale R$)</small><b style="font-size:20px" class="dif-pos">${fmtR(sobra)}</b></div>
+      <div class="kpi"><small>Falta (vale R$)</small><b style="font-size:20px" class="dif-neg">${fmtR(falta)}</b></div>
+    </div>
+    <div class="card"><div class="filtros">
+      <input type="search" id="cf-busca" placeholder="Buscar" oninput="listarConferencia()">
+      <select id="cf-fil" onchange="listarConferencia()"><option value="dif">Só com diferença</option><option value="">Todos</option><option value="falta">Não contados</option><option value="extra">Fora da lista</option></select>
+      <button class="btn sec peq" onclick="exportarConferencia()">${ico('baixar')} Planilha (CSV)</button>
+    </div><div id="cf-tab" class="rolar"></div></div>
+    <div class="linha-btns" style="margin-top:14px">
+      <button class="btn sec" onclick="imprimirConferencia()">${ico('imprimir')} Imprimir</button>
+      <button class="btn ${aberto ? 'perigo' : 'sec'}" onclick="mudarStatusInv('${inv.id}','${aberto ? 'fechado' : 'aberto'}')">${aberto ? 'Fechar inventário' : 'Reabrir para contagem'}</button>
+    </div>
+    <p class="dica">Diferença = contado − saldo do Sienge no dia em que o inventário foi aberto. Retiradas feitas no app durante a contagem mexem no físico: o ideal é contar com o almoxarifado parado. O ajuste no Sienge é feito à parte (próxima fase).</p>`;
+  if (!comDif.length) $('#cf-fil').value = '';
+  listarConferencia();
+}
+function filtrarConferencia() {
+  const q = semAcento($('#cf-busca')?.value || ''), f = $('#cf-fil')?.value || '';
+  return S.conf.rows.filter((r) => (!q || semAcento(r.descricao).includes(q) || String(r.codigo_sienge || '').startsWith(q))
+    && (f === 'dif' ? r.cont != null && Math.abs(r.dif) > 1e-9 : f === 'falta' ? r.cont == null : f === 'extra' ? r.extra : true));
+}
+function listarConferencia() {
+  const l = filtrarConferencia(), cls = (v) => (v > 1e-9 ? 'dif-pos' : v < -1e-9 ? 'dif-neg' : '');
+  $('#cf-tab').innerHTML = l.length ? `<table class="tabela"><thead><tr><th>Cód.</th><th>Material</th><th class="n">Sienge</th><th class="n">Contado</th><th class="n">Diferença</th><th class="n">Valor</th><th>Local / obs.</th></tr></thead><tbody>
+    ${l.map((r) => `<tr><td>${esc(r.codigo_sienge ?? '')}</td><td>${esc(r.descricao)}${r.extra ? ' <span class="selo cinza">fora da lista</span>' : ''}</td>
+      <td class="n">${r.extra ? '—' : fmtQ(r.saldo)} ${esc(r.unidade)}</td><td class="n">${r.cont == null ? '—' : fmtQ(r.cont)}</td>
+      <td class="n ${cls(r.dif)}">${r.dif == null ? '' : (r.dif > 0 ? '+' : '') + fmtQ(r.dif)}</td><td class="n ${cls(r.valor)}">${r.valor == null ? '' : fmtR(r.valor)}</td>
+      <td><small>${esc([r.local, r.obs].filter(Boolean).join(' · '))}</small></td></tr>`).join('')}</tbody></table>` : '<div class="vazio">Nada com esse filtro.</div>';
+}
+function exportarConferencia() {
+  const { inv } = S.conf, n = (v) => (v == null ? '' : String(v).replace('.', ','));
+  const linhas = [['Código Sienge', 'Material', 'Unid.', 'Categoria', 'Saldo Sienge', 'Contado', 'Diferença', 'Custo médio', 'Valor diferença', 'Local', 'Observação', 'Contado por', 'Contado em']];
+  S.conf.rows.forEach((r) => linhas.push([r.codigo_sienge ?? '', r.descricao, r.unidade, r.categoria, r.extra ? '' : n(r.saldo), n(r.cont), n(r.dif), n(r.custo_medio), n(r.valor == null ? null : Math.round(r.valor * 100) / 100), r.local, r.obs, r.contado_por_nome || '', r.contado_em ? fmtDataHora(r.contado_em) : '']));
+  const csv = '﻿' + linhas.map((l) => l.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = `inventario_${inv.numero}_conferencia.csv`; a.click();
+}
+function imprimirConferencia() {
+  const { inv } = S.conf, l = filtrarConferencia();
+  $('#impressao').innerHTML = `<table class="req"><thead>
+    <tr class="cab"><td colspan="3" class="logo-cel"><img src="logo.png" alt="Construtora Axial"></td>
+      <td colspan="5"><div class="tit">CONFERÊNCIA DE INVENTÁRIO</div><div class="reg">nº ${inv.numero} · ${esc(inv.titulo)} · saldo Sienge de ${fmtData(inv.criado_em)}</div></td></tr>
+    <tr><th>CÓDIGO</th><th style="width:34%">MATERIAL</th><th>UN</th><th>SALDO SIENGE</th><th>CONTADO</th><th>DIFERENÇA</th><th>VALOR (R$)</th><th>LOCAL / OBS.</th></tr></thead><tbody>
+    ${l.map((r) => `<tr><td class="c">${esc(r.codigo_sienge ?? '')}</td><td>${esc(r.descricao)}</td><td class="c">${esc(r.unidade)}</td><td class="c">${r.extra ? '—' : fmtQ(r.saldo)}</td>
+      <td class="c">${r.cont == null ? '' : fmtQ(r.cont)}</td><td class="c">${r.dif == null ? '' : fmtQ(r.dif)}</td><td class="c">${r.valor == null ? '' : fmtR(r.valor)}</td><td>${esc([r.local, r.obs].filter(Boolean).join(' · '))}</td></tr>`).join('')}
+    </tbody><tfoot><tr><td colspan="8">CONFERIDO POR: _______________________________ &nbsp;&nbsp;&nbsp; DATA: ____/____/______</td></tr></tfoot></table>`;
+  document.body.classList.add('imprimindo');
+  const fim = () => { document.body.classList.remove('imprimindo'); window.removeEventListener('afterprint', fim); };
+  window.addEventListener('afterprint', fim);
+  window.print();
+  setTimeout(fim, 1500);
+}
+async function mudarStatusInv(id, st) {
+  if (st === 'fechado' && !confirm('Fechar o inventário? Ninguém mais consegue alterar a contagem (dá para reabrir depois).')) return;
+  try { await api.statusInventario(id, st); toast(st === 'fechado' ? 'Inventário fechado.' : 'Reaberto para contagem.', 2500, 'ok'); telaConferencia({ id }); }
+  catch (e) { toast(traduzErro(e), 5000, 'erro'); }
 }
 
 // ============================================================

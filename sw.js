@@ -6,7 +6,7 @@
 // IMPORTANTE: ao publicar uma versão nova, troque a VERSION abaixo E a
 // APP_VERSION no index.html pelo MESMO número. O GitHub confere
 // (workflow "Conferir versão") e fica vermelho se estiverem diferentes.
-const VERSION = 'v0.2.0';
+const VERSION = 'v0.3.0';
 const CACHE = 'estoque-igua-' + VERSION;
 
 const CASCO = [
