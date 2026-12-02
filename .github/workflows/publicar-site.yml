@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy2.outputs.page_url }}
     steps:
       # Sempre a versão MAIS NOVA do main, não o commit que disparou a
       # execução. Lição de 02/12/2026: numa instabilidade do GitHub os pushes
@@ -44,5 +44,23 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+      # Nova tentativa automática. Lição de 02/12/2026: duas vezes no mesmo dia
+      # o GitHub respondeu 'No artifacts named "github-pages" were found' logo
+      # depois do upload (falha do lado deles) e foi preciso publicar de novo à mão.
+      # Agora: se a 1ª falhar, espera, sobe o pacote de novo com outro nome e repete.
       - id: deploy
         uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - name: Esperar antes da nova tentativa
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 45
+      - if: steps.deploy.outcome == 'failure'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+          name: github-pages-2
+      - id: deploy2
+        if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-2
