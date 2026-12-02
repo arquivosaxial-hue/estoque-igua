@@ -28,7 +28,13 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
+      # Sempre a versão MAIS NOVA do main, não o commit que disparou a
+      # execução. Lição de 02/12/2026: numa instabilidade do GitHub os pushes
+      # rodaram atrasados e fora de ordem, e um push antigo republicou a v0.1.0
+      # por cima da v0.2.0.
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - name: Separar os arquivos do site
         run: |
           mkdir _site
