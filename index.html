@@ -260,7 +260,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 //  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
 //  (o GitHub confere — workflow "Conferir versão").
 // ============================================================
-const APP_VERSION = 'v0.4.0';
+const APP_VERSION = 'v0.4.1';
 const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
 const FUSO = 'America/Sao_Paulo';
@@ -769,9 +769,52 @@ async function fazerLogin(ev) {
     btn.disabled = false; btn.textContent = 'Entrar';
   }
 }
+// Tela que abre pelo link do e-mail: cria a senha nova (a sessão veio do próprio link).
+function telaNovaSenha() {
+  const caixa = (id, rot, auto) => `<div class="campo"><label for="${id}">${rot}</label>
+    <div class="senha-caixa"><input type="password" id="${id}" autocomplete="${auto}" minlength="8" required>
+      <button type="button" onclick="mostrarSenha(this)" aria-label="Mostrar senha" aria-pressed="false" title="Mostrar senha">${ico('olho')}</button></div></div>`;
+  app().innerHTML = `<div class="inicio">
+    <img class="logo" src="logo.png" alt="Construtora Axial">
+    <h1>Criar nova senha</h1>
+    <p class="sub">${esc(S.perfil?.nome || '')}${S.perfil?.email ? ' · ' + esc(S.perfil.email) : ''}</p>
+    <form class="card" style="width:100%;max-width:420px" onsubmit="salvarNovaSenha(event)">
+      ${caixa('ns-1', 'Nova senha', 'new-password')}
+      ${caixa('ns-2', 'Repita a nova senha', 'new-password')}
+      <p class="dica" style="margin:-4px 0 14px">Mínimo de 8 caracteres.</p>
+      <p id="ns-erro" class="alerta vermelho" hidden></p>
+      <button class="btn bloco" id="ns-btn">Salvar nova senha</button>
+    </form>
+    <p class="versao">Construtora Axial · Contrato Iguá · ${botaoVersao()}</p>
+  </div>`;
+  setTimeout(() => $('#ns-1')?.focus(), 50);
+}
+async function salvarNovaSenha(ev) {
+  ev.preventDefault();
+  const s1 = $('#ns-1').value, s2 = $('#ns-2').value, erro = $('#ns-erro'), btn = $('#ns-btn');
+  const falha = (m) => { erro.textContent = m; erro.hidden = false; };
+  erro.hidden = true;
+  if (s1.length < 8) return falha('A senha precisa ter pelo menos 8 caracteres.');
+  if (s1 !== s2) return falha('As duas senhas não são iguais.');
+  btn.disabled = true; btn.textContent = 'Salvando…';
+  try {
+    await api.novaSenha(s1);
+    toast('Senha alterada. Você já está dentro do app.', 5000, 'ok');
+    if (!S.perfil.ativo || S.perfil.removido_em) { await api.sair(); S.perfil = null; toast('Sua senha foi trocada, mas o acesso está bloqueado. Fale com o administrador.', 7000, 'erro'); }
+    else await carregarBase();
+    const estado = { tela: S.perfil ? 'home' : 'login', params: {} };
+    history.replaceState(estado, ''); pilha = [estado];
+    desenhar(estado);
+    if (S.perfil) Fila.enviar();
+  } catch (e) {
+    const m = traduzErro(e);
+    falha(/same|different from the old/i.test(m) ? 'A nova senha precisa ser diferente da antiga.' : /weak|short|characters/i.test(m) ? 'Senha fraca. Use pelo menos 8 caracteres, misturando letras e números.' : m);
+    btn.disabled = false; btn.textContent = 'Salvar nova senha';
+  }
+}
 async function esqueciSenha() {
-  const email = ($('#l-email')?.value || '').trim() || prompt('Seu e-mail:');
-  if (!email) return;
+  const email = ($('#l-email')?.value || '').trim();
+  if (!email) { toast('Digite seu e-mail no campo acima e toque de novo em "Esqueci minha senha".', 5000); $('#l-email')?.focus(); return; }
   try { await api.esqueciSenha(email); toast('Se o e-mail estiver cadastrado, chega um link para criar nova senha.', 6000, 'ok'); }
   catch (e) { toast(traduzErro(e), 5000, 'erro'); }
 }
@@ -1922,18 +1965,21 @@ function registrarSW() {
 //  PARTIDA
 // ============================================================
 (async function iniciar() {
+  // Link do e-mail "esqueci minha senha": volta com #...type=recovery (ou com #error_code=... se expirou).
+  // Lido ANTES de criar o cliente, que limpa o endereço depois de usar o link.
+  const hash = location.hash;
+  const recuperando = !DEMO && /type=recovery/.test(hash);
+  const linkRuim = !DEMO && /error_code=/.test(hash);
   api.iniciar();
   registrarSW();
-  // link "esqueci minha senha" volta com #type=recovery
-  if (!DEMO && /type=recovery/.test(location.hash)) {
-    SB.db.auth.onAuthStateChange(async (ev) => {
-      if (ev !== 'PASSWORD_RECOVERY') return;
-      const s = prompt('Digite a nova senha (mínimo 8 caracteres):');
-      if (s && s.length >= 8) { try { await SB.novaSenha(s); toast('Senha alterada.', 4000, 'ok'); } catch (e) { toast(traduzErro(e), 5000, 'erro'); } }
-    });
+  if (linkRuim) {
+    history.replaceState(null, '', location.pathname);
+    toast('Este link de nova senha expirou ou já foi usado. Peça outro em "Esqueci minha senha".', 9000, 'erro');
   }
   try {
     S.perfil = await api.perfilAtual();
+    if (recuperando && S.perfil) { history.replaceState(null, '', location.pathname); return telaNovaSenha(); }
+    if (recuperando) toast('Não consegui abrir o link de nova senha. Peça outro em "Esqueci minha senha".', 9000, 'erro');
     if (S.perfil && (!S.perfil.ativo || S.perfil.removido_em)) { await api.sair(); S.perfil = null; }
     if (S.perfil) await carregarBase();
   } catch (e) { S.perfil = null; toast(traduzErro(e), 5000, 'erro'); }
