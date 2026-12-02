@@ -182,10 +182,14 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 .colunas b{font-size:11px;color:var(--axial-d);font-weight:600}
 .grade2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 @media (max-width:860px){.grade2{grid-template-columns:1fr}}
+.cam{position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:4/3}
+.cam video{width:100%;height:100%;object-fit:cover;display:block}
+.cam-msg{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:14px;text-align:center;padding:16px}
+.foto-ret{width:100%;max-width:220px;border-radius:10px;display:block}
 .rub-mini{height:34px;max-width:120px;object-fit:contain;background:#fff;border:1px solid #eee;border-radius:4px}
 .alerta-min{color:var(--vermelho);font-weight:700}
 /* ---------- inventário */
-.progresso{background:#edf1ef;border-radius:8px;height:12px;overflow:hidden;margin:6px 0 2px}
+.progresso{display:block;background:#edf1ef;border-radius:8px;height:12px;overflow:hidden;margin:6px 0 2px}
 .progresso i{display:block;height:100%;background:var(--axial);border-radius:8px;transition:width .3s}
 .cont-lista{display:grid;gap:8px}
 .cont-cat{font-weight:700;color:var(--axial-d);font-size:14px;margin:10px 2px 0}
@@ -256,7 +260,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 //  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
 //  (o GitHub confere — workflow "Conferir versão").
 // ============================================================
-const APP_VERSION = 'v0.3.1';
+const APP_VERSION = 'v0.4.0';
 const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
 const FUSO = 'America/Sao_Paulo';
@@ -267,6 +271,8 @@ const DEMO = /COLE_AQUI/.test(SUPABASE_URL + SUPABASE_KEY);
 
 // ------------------------------------------------------------ ícones
 const IC = {
+  camera:'<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+  lixo:'<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
   atualizar:'<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
   olho:'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   olhoFechado:'<path d="M9.9 4.24A9.1 9.1 0 0 1 12 4c6.4 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M6.6 6.6A18.4 18.4 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M14.1 14.1a3 3 0 1 1-4.2-4.2"/><line x1="2" x2="22" y1="2" y2="22"/>',
@@ -366,7 +372,7 @@ const SB = {
   colaboradores() { return this._tudo('colaboradores', 'nome'); },
   materiais() { return this._tudo('materiais', 'descricao'); },
   async enviarRubrica(path, blob) {
-    const { error } = await this.db.storage.from('rubricas').upload(path, blob, { contentType: 'image/png', upsert: path.startsWith('perfis/') });
+    const { error } = await this.db.storage.from('rubricas').upload(path, blob, { contentType: blob.type || 'image/png', upsert: path.startsWith('perfis/') });
     if (error && !/exists|duplicate/i.test(error.message)) throw error;
     return path;
   },
@@ -442,6 +448,7 @@ const SB = {
   },
   async apagarExtra(id) { const { error } = await this.db.rpc('inventario_apagar_extra', { p_item: id }); if (error) throw error; },
   async statusInventario(id, st) { const { error } = await this.db.rpc('inventario_status', { p_inv: id, p_status: st }); if (error) throw error; },
+  async excluirInventario(id) { const { error } = await this.db.rpc('inventario_excluir', { p_inv: id }); if (error) throw error; },
   async conferencia(id) { const { data, error } = await this.db.rpc('inventario_conferencia', { p_inv: id }); if (error) throw error; return data; },
 };
 const INV_COLS = 'id,inventario_id,material_id,codigo_sienge,descricao,unidade,categoria,extra,quantidade,local,obs,contado_por_nome,contado_em,ordem';
@@ -522,7 +529,7 @@ const Demo = {
     if (!p.itens?.length) throw new Error('Inclua pelo menos um material.');
     const itens = p.itens.map((i, k) => { const m = this.d.materiais.find((x) => x.id === i.material_id); return { id: novoId(), material_id: m.id, codigo_sienge: m.codigo_sienge, descricao: m.descricao, unidade: m.unidade, quantidade: Number(i.quantidade), ordem: k + 1 }; });
     const r = { id: p.id, numero: ++this.d.seq, colaborador_id: c.id, colaborador_nome: c.nome, colaborador_matricula: c.matricula || '', colaborador_funcao: c.funcao,
-      almoxarife_id: eu.id, almoxarife_nome: eu.nome, rubrica_path: p.rubrica_path, rubrica_almox_path: eu.rubrica_path, observacao: p.observacao || '',
+      almoxarife_id: eu.id, almoxarife_nome: eu.nome, rubrica_path: p.rubrica_path, rubrica_almox_path: eu.rubrica_path, foto_path: p.foto_path || null, foto_motivo: p.foto_path ? null : (p.foto_motivo || null), observacao: p.observacao || '',
       sienge_status: 'pendente', sienge_movimento: null, sienge_data: null, sienge_responsavel: null, sienge_erro: null, cancelada_em: null, cancelada_motivo: null,
       criado_em: new Date().toISOString(), itens };
     this.d.retiradas.unshift(r); this.gravar();
@@ -607,6 +614,10 @@ const Demo = {
     this.gravar(); return id;
   },
   async apagarExtra(id) { this.d.invItens = this.d.invItens.filter((x) => !(x.id === id && x.extra)); this.gravar(); },
+  async excluirInventario(id) {
+    if (this._eu()?.papel !== 'admin') throw new Error('Só o administrador exclui inventário.');
+    this.d.inventarios = this.d.inventarios.filter((i) => i.id !== id); this.d.invItens = this.d.invItens.filter((x) => x.inventario_id !== id); this.gravar();
+  },
   async statusInventario(id, st) {
     if (this._eu()?.papel !== 'admin') throw new Error('Só o administrador fecha ou reabre o inventário.');
     if (st === 'aberto' && this.d.inventarios.some((i) => i.status === 'aberto' && i.id !== id)) throw new Error('Já existe outro inventário aberto.');
@@ -641,6 +652,7 @@ const Fila = {
       for (const it of f) {
         try {
           await api.enviarRubrica(it.p.rubrica_path, await dataURLparaBlob(it.rubrica));
+          if (it.foto && it.p.foto_path) await api.enviarRubrica(it.p.foto_path, await dataURLparaBlob(it.foto));
           await api.registrarRetirada(it.p);
           this.gravar(this.ler().filter((x) => x.p.id !== it.p.id));
           enviados++;
@@ -710,7 +722,7 @@ function topo({ titulo, sub = '', voltarBtn = true, extra = '' }) {
   </header>`;
 }
 function abrirModal(html) { $('#camada').innerHTML = `<div class="fundo-modal" onclick="if(event.target===this)fecharModal()"><div class="modal">${html}</div></div>`; }
-function fecharModal() { $('#camada').innerHTML = ''; }
+function fecharModal() { pararCamera(); $('#camada').innerHTML = ''; }
 
 async function carregarBase() {
   const [c, m] = await Promise.all([api.colaboradores(), api.materiais()]);
@@ -922,7 +934,7 @@ function telaRetirada() {
           <button class="btn sec" onclick="S.ret.passo=2;desenhar({tela:'retirada'})">Voltar aos materiais</button>
         </div>
       </div>
-      <button class="btn bloco" id="b-concluir" onclick="concluirRetirada()">${ico('ok')} Concluir retirada</button>
+      <button class="btn bloco" id="b-concluir" onclick="concluirRetirada()">${ico('camera')} Continuar para a foto</button>
     </main>`;
     window.RUB = montarRubrica($('#cv'));
   }
@@ -986,22 +998,31 @@ function irParaRubrica() {
 }
 async function concluirRetirada() {
   if (RUB.vazia()) return toast('O colaborador precisa rubricar no quadro.', 3500, 'erro');
-  const b = $('#b-concluir'); b.disabled = true; b.textContent = 'Salvando…';
+  S.ret.rubricaPng = RUB.png();
+  etapaFoto();
+}
+async function salvarRetirada(foto, motivo) {
+  fecharModal();
+  const b = $('#b-concluir'); if (!b || b.disabled) return;
+  b.disabled = true; b.textContent = 'Salvando…';
   const r = S.ret;
-  const rubrica = RUB.png();
+  const rubrica = r.rubricaPng;
   const p = { id: r.id, colaborador_id: r.colaborador.id, rubrica_path: `retiradas/${r.id}.png`, observacao: r.obs || '',
+    foto_path: foto ? `retiradas/${r.id}-foto.jpg` : null, foto_motivo: foto ? null : (motivo || null),
     itens: r.itens.map((i) => ({ material_id: i.material.id, quantidade: Number(i.quantidade) })) };
   try {
     await api.enviarRubrica(p.rubrica_path, await dataURLparaBlob(rubrica));
+    if (foto) await api.enviarRubrica(p.foto_path, await dataURLparaBlob(foto));
     const res = await api.registrarRetirada(p);
     S.ret = null; saldoPendente = null;
     ir('sucesso', { numero: res.numero, nome: r.colaborador.nome }, true);
   } catch (e) {
     if (ehErroDeRede(e)) {
-      Fila.por({ p, rubrica, nome: r.colaborador.nome, quando: new Date().toISOString() });
+      try { Fila.por({ p, rubrica, foto, nome: r.colaborador.nome, quando: new Date().toISOString() }); }
+      catch { toast('Sem internet e sem espaço no aparelho para guardar. Tente de novo quando o sinal voltar.', 7000, 'erro'); b.disabled = false; b.innerHTML = `${ico('camera')} Continuar para a foto`; return; }
       S.ret = null; saldoPendente = null;
       ir('sucesso', { offline: true, nome: r.colaborador.nome }, true);
-    } else { toast(traduzErro(e), 6000, 'erro'); b.disabled = false; b.innerHTML = `${ico('ok')} Concluir retirada`; }
+    } else { toast(traduzErro(e), 6000, 'erro'); b.disabled = false; b.innerHTML = `${ico('camera')} Continuar para a foto`; }
   }
 }
 function telaSucesso({ numero, nome, offline }) {
@@ -1074,12 +1095,15 @@ async function verRetirada(id) {
     ${r.observacao ? `<p class="dica">Obs.: ${esc(r.observacao)}</p>` : ''}
     <div class="duas" style="margin:12px 0"><div><small class="dica">Colaborador</small><div id="rub-c" style="min-height:40px"></div></div>
       <div><small class="dica">Almoxarifado — ${esc(r.almoxarife_nome)}</small><div id="rub-a" style="min-height:40px"></div></div></div>
+    <div style="margin:0 0 12px"><small class="dica">Foto na hora da rubrica</small><div id="foto-c">${r.foto_path ? '<div class="dica">carregando…</div>'
+      : `<div class="dica" style="color:#6b4b00">${esc(r.foto_motivo ? 'Sem foto: ' + MOTIVOS_SEM_FOTO[r.foto_motivo].toLowerCase() : 'Sem foto (retirada anterior à foto)')}</div>`}</div></div>
     <p>${r.cancelada_em ? `<span class="selo cinza">Cancelada em ${fmtDataHora(r.cancelada_em)}</span> ${esc(r.cancelada_motivo || '')}`
       : `<span class="selo ${r.sienge_status}">${ST_SIENGE[r.sienge_status]}</span> ${r.sienge_movimento ? `mov. ${esc(r.sienge_movimento)} em ${fmtData(r.sienge_data)}` : ''} ${r.sienge_erro ? `<br><small style="color:var(--vermelho)">${esc(r.sienge_erro)}</small>` : ''}`}</p>
     <div class="linha-btns">${ehAdmin() && !r.cancelada_em && r.sienge_status !== 'lancada' ? `<button class="btn perigo peq" onclick="cancelarRetirada('${r.id}')">Cancelar retirada</button>` : ''}
       <button class="btn sec peq" onclick="fecharModal()">Fechar</button></div>`);
   try {
-    const u = await api.urlsRubricas([r.rubrica_path, r.rubrica_almox_path]);
+    const u = await api.urlsRubricas([r.rubrica_path, r.rubrica_almox_path, r.foto_path]);
+    if (r.foto_path) $('#foto-c').innerHTML = u[r.foto_path] ? `<img class="foto-ret" src="${esc(u[r.foto_path])}" alt="foto de ${esc(r.colaborador_nome)}">` : '<div class="dica">Foto ainda não disponível.</div>';
     if (u[r.rubrica_path]) $('#rub-c').innerHTML = `<img class="rub-mini" style="height:56px;max-width:100%" src="${esc(u[r.rubrica_path])}" alt="rubrica do colaborador">`;
     if (u[r.rubrica_almox_path]) $('#rub-a').innerHTML = `<img class="rub-mini" style="height:56px;max-width:100%" src="${esc(u[r.rubrica_almox_path])}" alt="rubrica do almoxarifado">`;
   } catch { /* sem rubrica visível: segue */ }
@@ -1488,6 +1512,68 @@ async function salvarMaterialForm(id) {
 }
 
 // ============================================================
+//  FOTO DO ROSTO depois da rubrica (mesma ideia do app da DTS)
+//  Impede um colaborador de rubricar pelo outro. Não trava a retirada:
+//  sem foto, o app pede o motivo e registra.
+// ============================================================
+const FOTO_LADO = 640, FOTO_QUALIDADE = 0.75;
+const MOTIVOS_SEM_FOTO = { recusou: 'O colaborador não autorizou a foto', indisponivel: 'A câmera não abriu neste aparelho' };
+const CAM = { stream: null, frontal: true };
+function pararCamera() {
+  try { CAM.stream?.getTracks().forEach((t) => t.stop()); } catch { /* já parada */ }
+  CAM.stream = null;
+}
+function etapaFoto() {
+  const nome = S.ret.colaborador.nome.split(' ')[0];
+  abrirModal(`<h2>Confirme com a foto</h2>
+    <p class="dica" style="margin-top:0"><b>${esc(nome)}</b>, olhe para a câmera e toque em <b>Tirar foto</b>. A rubrica já está feita.</p>
+    <div class="cam"><video id="cam-v" playsinline muted></video><div class="cam-msg" id="cam-msg">abrindo a câmera…</div></div>
+    <div id="cam-btns" class="linha-btns" style="margin-top:12px">
+      <button class="btn sec" id="cam-trocar" onclick="CAM.frontal=!CAM.frontal;abrirCamera()">Trocar câmera</button>
+      <button class="btn sec" onclick="etapaSemFoto()">Sem foto</button>
+      <button class="btn" id="cam-tirar" disabled onclick="tirarFoto()">${ico('camera')} Tirar foto</button>
+    </div>
+    <p class="dica">A foto serve só para confirmar quem recebeu o material. Fica guardada com a retirada e só quem tem acesso ao app vê.</p>`);
+  abrirCamera();
+}
+async function abrirCamera() {
+  pararCamera();
+  const v = $('#cam-v'), msg = $('#cam-msg'), b = $('#cam-tirar');
+  if (!v) return;
+  b.disabled = true; msg.hidden = false; msg.textContent = 'abrindo a câmera…';
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('sem câmera');
+    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: CAM.frontal ? 'user' : 'environment', width: { ideal: FOTO_LADO }, height: { ideal: 480 } }, audio: false });
+    if (!$('#cam-v')) { s.getTracks().forEach((t) => t.stop()); return; }   // fecharam a janela enquanto abria
+    CAM.stream = s;
+    v.srcObject = s; v.style.transform = CAM.frontal ? 'scaleX(-1)' : 'none';   // espelho só na tela
+    await v.play();
+    msg.hidden = true; b.disabled = false;
+  } catch {
+    if (!$('#cam-v')) return;
+    msg.textContent = 'Não foi possível abrir a câmera neste aparelho.';
+    $('#cam-btns').innerHTML = `<button class="btn sec" onclick="abrirCamera()">Tentar de novo</button>
+      <button class="btn" onclick="salvarRetirada(null,'indisponivel')">Seguir sem foto</button>`;
+  }
+}
+function tirarFoto() {
+  const v = $('#cam-v');
+  if (!v?.videoWidth) return etapaSemFoto();
+  const k = Math.min(1, FOTO_LADO / Math.max(v.videoWidth, v.videoHeight));
+  const c = document.createElement('canvas');
+  c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+  c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);   // grava sem espelhar
+  salvarRetirada(c.toDataURL('image/jpeg', FOTO_QUALIDADE), null);
+}
+function etapaSemFoto() {
+  pararCamera();
+  abrirModal(`<h2>Por que sem foto?</h2>
+    <p class="dica" style="margin-top:0">A retirada sai normalmente. Só precisamos registrar o motivo.</p>
+    ${Object.entries(MOTIVOS_SEM_FOTO).map(([k, t]) => `<button class="btn sec bloco" style="justify-content:flex-start;margin-bottom:8px" onclick="salvarRetirada(null,'${k}')">${esc(t)}</button>`).join('')}
+    <button class="btn sec bloco" onclick="etapaFoto()">← Voltar e tirar a foto</button>`);
+}
+
+// ============================================================
 //  INVENTÁRIO — contagem física às cegas (quem conta não vê o saldo do Sienge)
 // ============================================================
 const PEND_K = 'ei_inv_pend_v1';   // contagens que não subiram (sem sinal): {itemId: {q, l, o}}
@@ -1545,7 +1631,8 @@ async function telaContagem({ id }) {
     <div id="ct-lista" class="cont-lista"></div>
     <div class="linha-btns" style="margin-top:16px">
       ${aberto ? `<button class="btn sec" onclick="itemForaLista()">${ico('mais')} Item que não está na lista</button>` : ''}
-      ${ehAdmin() ? `<button class="btn" onclick="ir('conferencia',{id:'${inv.id}'})">${ico('grafico')} Conferência</button>` : ''}
+      ${ehAdmin() ? `<button class="btn" onclick="ir('conferencia',{id:'${inv.id}'})">${ico('grafico')} Conferência</button>
+        <button class="btn perigo" onclick="excluirInventario('${inv.id}')">${ico('lixo')} Excluir inventário</button>` : ''}
     </div>
     <p class="dica">Digite a quantidade que existe hoje (0 se não tiver) e passe para o próximo: salva sozinho. Para desfazer, apague o número. Sem sinal, fica guardado no aparelho e sobe quando voltar.</p>
   </main>`;
@@ -1719,6 +1806,13 @@ function imprimirConferencia() {
   window.addEventListener('afterprint', fim);
   window.print();
   setTimeout(fim, 1500);
+}
+async function excluirInventario(id) {
+  const inv = S.inv?.id === id ? S.inv : S.conf?.inv;
+  const n = (S.inv?.id === id ? S.inv.itens : []).filter((x) => x.quantidade != null).length;
+  if (!confirm(`Excluir o inventário nº ${inv?.numero ?? ''}?${n ? ` As ${n} contagens já feitas serão apagadas.` : ''} Não dá para desfazer.`)) return;
+  try { await api.excluirInventario(id); S.inv = null; toast('Inventário excluído.', 3000, 'ok'); ir('inventarios', {}, true); }
+  catch (e) { toast(traduzErro(e), 5000, 'erro'); }
 }
 async function mudarStatusInv(id, st) {
   if (st === 'fechado' && !confirm('Fechar o inventário? Ninguém mais consegue alterar a contagem (dá para reabrir depois).')) return;

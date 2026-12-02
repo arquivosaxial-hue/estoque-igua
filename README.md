@@ -53,6 +53,12 @@ Para testar no computador: `python -m http.server 5520` nesta pasta e abrir http
 - Item achado que não está na lista: botão *Item que não está na lista*.
 - **Conferência** (só admin): contado × saldo do Sienge, diferença em quantidade e em R$, planilha CSV e impressão. Depois, *Fechar inventário*.
 - O acerto do saldo no Sienge é feito à parte.
+- Admin pode **excluir** um inventário (aberto ou fechado) na tela de contagem.
+
+## Foto na retirada
+- `sql/06-foto-e-excluir-inventario.sql` (rodado em 02/12/2026): depois da rubrica o app abre a câmera e tira a foto do rosto de quem está recebendo (igual ao app da DTS), para ninguém rubricar pelo outro.
+- Não trava a retirada: sem foto, o app pede o motivo (não autorizou / câmera não abriu) e registra.
+- Foto em `retiradas/<id>-foto.jpg` no mesmo bucket privado das rubricas; aparece no detalhe da retirada.
 
 ## Publicar uma mudança
 Trocar `APP_VERSION` no `index.html` **e** `VERSION` no `sw.js` pelo mesmo número (o workflow "Conferir versão" fica vermelho se esquecer).
