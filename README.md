@@ -32,7 +32,7 @@ Para testar no computador: `python -m http.server 5520` nesta pasta e abrir http
 ### 2. GitHub (conta arquivosaxial-hue)
 1. Criar o repositório `estoque-igua` e subir esta pasta.
 2. **Settings → Pages → Source: GitHub Actions**.
-3. **Settings → Secrets and variables → Actions**: secrets `SUPABASE_URL` e `SUPABASE_ANON_KEY` (a publishable) para o keepalive; variável `SITE_URL` para conferir a versão no ar.
+3. **Settings → Secrets and variables → Actions**: (opcional) secrets `SUPABASE_URL` e `SUPABASE_ANON_KEY`; sem eles o keepalive lê do `index.html`. Variável `SITE_URL` para conferir a versão no ar.
 4. Domínio: CNAME `estoque` → `arquivosaxial-hue.github.io` no Cloudflare (nuvem cinza) e **Settings → Pages → Custom domain**.
 
 ### 3. Primeiro uso

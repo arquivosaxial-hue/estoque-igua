@@ -4,9 +4,9 @@ name: Manter Supabase ativo
 # Fica VERMELHO se falhar — assim a gente fica sabendo, em vez de
 # descobrir com o app fora do ar.
 #
-# Precisa dos secrets (Settings → Secrets and variables → Actions):
-#   SUPABASE_URL       ex.: https://abcd1234.supabase.co
-#   SUPABASE_ANON_KEY  a Publishable key (sb_publishable_...)
+# A URL e a Publishable key são lidas do próprio index.html (já são
+# públicas: vão para o navegador de quem abre o app). Se existirem os
+# secrets SUPABASE_URL / SUPABASE_ANON_KEY, eles têm prioridade.
 #
 # Lição da Dinâmica Natural: só um ping de leitura 2x por semana NÃO
 # bastou. Aqui são 3 horários por dia, o ping() GRAVA no banco e cada
@@ -23,20 +23,23 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
-      - name: Conferir os secrets
+      - uses: actions/checkout@v4
+
+      - name: Ler URL e chave pública
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          S_URL: ${{ secrets.SUPABASE_URL }}
+          S_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
-          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
-            echo "::error::Faltam os secrets SUPABASE_URL e/ou SUPABASE_ANON_KEY."
+          url="${S_URL:-$(grep -oP "const SUPABASE_URL = '\K[^']+" index.html)}"
+          key="${S_KEY:-$(grep -oP "const SUPABASE_KEY = '\K[^']+" index.html)}"
+          if [ -z "$url" ] || [ -z "$key" ] || echo "$url$key" | grep -q COLE_AQUI; then
+            echo "::error::Não achei SUPABASE_URL/SUPABASE_KEY no index.html."
             exit 1
           fi
+          echo "SUPABASE_URL=$url" >> "$GITHUB_ENV"
+          echo "SUPABASE_ANON_KEY=$key" >> "$GITHUB_ENV"
 
       - name: Banco, autenticação e REST
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
           falhou=0
 
