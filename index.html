@@ -266,7 +266,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 //  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
 //  (o GitHub confere — workflow "Conferir versão").
 // ============================================================
-const APP_VERSION = 'v0.4.9';
+const APP_VERSION = 'v0.4.10';
 const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
 const FUSO = 'America/Sao_Paulo';
@@ -725,7 +725,8 @@ const S = {
 const app = () => $('#app');
 const ehAdmin = () => S.perfil?.papel === 'admin';
 const ehLiberador = () => S.perfil?.papel === 'liberador';
-const PAPEIS = { liberador: 'Liberador', almoxarife: 'Almoxarife', admin: 'Administrador' };
+// nível de ACESSO no app (não é a função da pessoa na empresa — essa fica em perfis.funcao)
+const PAPEIS = { liberador: 'Liberador', almoxarife: 'Controle de estoque', admin: 'Administrador' };
 // Liberador (encarregado que às vezes libera material): só retirada e as próprias retiradas.
 const TELAS_LIBERADOR = ['home', 'retirada', 'sucesso', 'retiradas', 'rubrica', 'login'];
 const matPorId = (id) => S.materiais.find((m) => m.id === id);
@@ -896,7 +897,7 @@ function telaHome() {
   const ativos = S.colaboradores.filter((c) => c.situacao === 'ativo').length;
   const acao = (tela, icone, titulo, sub, cor = '', classe = '') =>
     `<button class="acao ${classe}" style="${cor}" onclick="ir('${tela}')"><span class="bolha">${ico(icone)}</span><span><b>${titulo}</b><small>${sub}</small></span></button>`;
-  app().innerHTML = `${topo({ titulo: 'Estoque Iguá', sub: `${S.perfil.nome} · ${ehAdmin() ? 'Administrador' : ehLiberador() ? 'Liberador' : 'Almoxarifado'}`, voltarBtn: false })}
+  app().innerHTML = `${topo({ titulo: 'Estoque Iguá', sub: `${S.perfil.nome} · ${esc(S.perfil.funcao || PAPEIS[S.perfil.papel] || '')}`, voltarBtn: false })}
   <main class="pagina">
     ${fila.length ? `<div class="alerta amarelo">${ico('nuvem')}<div><b>${fila.length} retirada(s) guardada(s) neste aparelho</b> esperando internet.
       ${fila.some((f) => f.erro) ? `<br>Problema: ${esc(fila.find((f) => f.erro).erro)}` : ''}<br><button class="btn peq sec" style="margin-top:8px" onclick="Fila.enviar()">Tentar enviar agora</button></div></div>` : ''}
@@ -1252,7 +1253,7 @@ async function cancelarRetirada(id) {
   catch (e) { toast(traduzErro(e), 5000, 'erro'); }
 }
 function exportarCSV() {
-  const linhas = [['Nº', 'Data', 'Colaborador', 'Matrícula', 'Função', 'Código Sienge', 'Material', 'Qtde', 'Unid.', 'Almoxarife', 'Situação Sienge', 'Mov. Sienge', 'Data baixa', 'Cancelada']];
+  const linhas = [['Nº', 'Data', 'Colaborador', 'Matrícula', 'Função', 'Código Sienge', 'Material', 'Qtde', 'Unid.', 'Liberado por', 'Situação Sienge', 'Mov. Sienge', 'Data baixa', 'Cancelada']];
   filtrarRet().forEach((r) => r.itens.forEach((i) => linhas.push([r.numero, fmtDataHora(r.criado_em), r.colaborador_nome, r.colaborador_matricula, r.colaborador_funcao, i.codigo_sienge ?? '', i.descricao,
     String(i.quantidade).replace('.', ','), i.unidade, r.almoxarife_nome, ST_SIENGE[r.sienge_status], r.sienge_movimento || '', fmtData(r.sienge_data), r.cancelada_em ? 'sim' : ''])));
   const csv = '﻿' + linhas.map((l) => l.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
@@ -2033,12 +2034,12 @@ async function mudarStatusInv(id, st) {
 async function telaUsuarios() {
   app().innerHTML = `${topo({ titulo: 'Usuários' })}<main class="pagina">
     <button class="btn bloco" style="margin-bottom:12px" onclick="novoUsuario()">${ico('mais')} Novo usuário</button>
-    <p class="dica" style="margin-top:0"><b>Liberador</b>: só registra retirada e vê as que ele liberou. <b>Almoxarife</b>: retirada, estoque, painel e contagem do inventário. <b>Administrador</b>: tudo.</p>
+    <p class="dica" style="margin-top:0"><b>Liberador</b>: só registra retirada e vê as que ele liberou. <b>Controle de estoque</b>: retirada, estoque, painel e contagem do inventário. <b>Administrador</b>: tudo.</p>
     <div id="lista-us" class="lista"><div class="giro"></div></div></main>`;
   try {
     const us = await api.usuarios();
     $('#lista-us').innerHTML = us.map((u) => `<div class="linha" style="cursor:default"><span class="avatar">${esc(iniciais(u.nome))}</span>
-      <span class="meio"><b>${esc(u.nome)}</b><small>${esc(u.email)} · ${PAPEIS[u.papel] || u.papel}${u.ativo ? '' : ' · BLOQUEADO'}</small></span>
+      <span class="meio"><b>${esc(u.nome)}</b><small>${esc(u.email)}${u.funcao ? ' · ' + esc(u.funcao) : ''} · acesso: ${PAPEIS[u.papel] || u.papel}${u.ativo ? '' : ' · BLOQUEADO'}</small></span>
       <span class="lado"><button class="btn sec peq" onclick="editarUsuario('${u.id}')">Editar</button></span></div>`).join('');
     S.usuarios = us;
   } catch (e) { $('#lista-us').innerHTML = `<div class="alerta vermelho">${esc(traduzErro(e))}</div>`; }
