@@ -104,7 +104,8 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 .acao .bolha{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;background:var(--cor-bg,var(--axial-bg));color:var(--cor,var(--axial));flex:none}
 .acao .bolha .ico{width:28px;height:28px}
 .acao b{display:block;font-size:18px;color:var(--axial-d)}
-.acao small{color:var(--suave);font-size:13px}
+.acao>span:last-child{min-width:0}
+.acao small{color:var(--suave);font-size:13px;overflow-wrap:anywhere}
 .acao.grande{grid-column:1/-1;padding:24px}
 .acao.grande b{font-size:22px}
 
@@ -265,7 +266,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 //  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
 //  (o GitHub confere — workflow "Conferir versão").
 // ============================================================
-const APP_VERSION = 'v0.4.8';
+const APP_VERSION = 'v0.4.9';
 const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
 const FUSO = 'America/Sao_Paulo';
@@ -911,7 +912,7 @@ function telaHome() {
       ${ehAdmin() ? acao('materiais', 'caixa', 'Materiais', 'Cadastro, categoria e estoque mínimo', '--cor:#155F8F;--cor-bg:#e8f2fa') : ''}
       ${ehAdmin() ? acao('usuarios', 'chave', 'Usuários', 'Quem acessa o app', '--cor:#4a5560;--cor-bg:#eef0f2') : ''}
       ${acao('rubrica', 'caneta', 'Minha rubrica', semRub ? 'Ainda não cadastrada' : 'Cadastrada · trocar', '--cor:#4a5560;--cor-bg:#eef0f2')}
-      <button class="acao" style="--cor:#4a5560;--cor-bg:#eef0f2" onclick="trocarSenha()"><span class="bolha">${ico('chave')}</span><span><b>Trocar minha senha</b><small>${esc(S.perfil.email || '')}</small></span></button>
+      <button class="acao" style="--cor:#4a5560;--cor-bg:#eef0f2" onclick="trocarSenha()"><span class="bolha">${ico('chave')}</span><span><b>Trocar minha senha</b><small>Mudar a senha de acesso</small></span></button>
     </div>
     <p class="versao">${botaoVersao()} · Centro de custo ${CENTRO_CUSTO} no Sienge</p>
   </main>`;
