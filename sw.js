@@ -6,7 +6,7 @@
 // IMPORTANTE: ao publicar uma versão nova, troque a VERSION abaixo E a
 // APP_VERSION no index.html pelo MESMO número. O GitHub confere
 // (workflow "Conferir versão") e fica vermelho se estiverem diferentes.
-const VERSION = 'v0.4.7';
+const VERSION = 'v0.4.8';
 const CACHE = 'estoque-igua-' + VERSION;
 
 const CASCO = [
@@ -19,6 +19,8 @@ const CASCO = [
   './icon-maskable-512.png',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js',
   'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
+  'https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js',
+  'https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js',
 ];
 
 self.addEventListener('install', (event) => {

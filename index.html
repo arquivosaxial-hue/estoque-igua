@@ -265,7 +265,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 //  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
 //  (o GitHub confere — workflow "Conferir versão").
 // ============================================================
-const APP_VERSION = 'v0.4.7';
+const APP_VERSION = 'v0.4.8';
 const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
 const FUSO = 'America/Sao_Paulo';
@@ -1184,8 +1184,8 @@ async function telaRetiradas() {
         <input type="date" id="f-ate" value="${f.ate}" onchange="S.filtroRet.ate=this.value;buscarRetiradas()" aria-label="Até">
       </div>
       <div class="linha-btns">
-        <button class="btn" onclick="imprimirRequisicoes(false)">${ico('imprimir')} Imprimir Reg. 7.5.5 (sem fotos)</button>
-        <button class="btn" onclick="imprimirRequisicoes(true)">${ico('camera')} Imprimir Reg. 7.5.5 com fotos</button>
+        <button class="btn" onclick="imprimirRequisicoes(false)">${ico('imprimir')} PDF Reg. 7.5.5 (sem fotos)</button>
+        <button class="btn" onclick="imprimirRequisicoes(true)">${ico('camera')} PDF Reg. 7.5.5 com fotos</button>
         <button class="btn sec" onclick="exportarCSV()">${ico('baixar')} Planilha (CSV)</button>
       </div>
     </div>
@@ -1262,48 +1262,118 @@ function exportarCSV() {
 
 // Reg. 7.5.5 01 — mesmo layout da planilha da Axial, várias retiradas por folha.
 // comFotos = true acrescenta a coluna FOTO (foto do colaborador na hora da retirada).
+// Reg. 7.5.5 em PDF (A4 paisagem), gerado no próprio app: não depende da
+// janela de impressão do celular (que ignorava o paisagem e soltava rubricas).
+const PDF_LIBS = ['https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js',
+  'https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js'];
+const _scripts = {};
+const carregarScript = (src) => (_scripts[src] ||= new Promise((ok, falha) => {
+  const s = document.createElement('script'); s.src = src; s.onload = ok;
+  s.onerror = () => { delete _scripts[src]; falha(new Error('Sem internet para gerar o PDF. Tente de novo.')); };
+  document.head.appendChild(s);
+}));
+// Imagem (rubrica/foto/logo) → JPEG com fundo branco, reduzida, com a proporção.
+async function imagemParaPdf(url, max = 600) {
+  const blob = await (await fetch(url)).blob();
+  const u = URL.createObjectURL(blob);
+  try {
+    const im = await new Promise((ok, falha) => { const i = new Image(); i.onload = () => ok(i); i.onerror = falha; i.src = u; });
+    const k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+    return { data: c.toDataURL('image/jpeg', 0.85), w: c.width, h: c.height };
+  } finally { URL.revokeObjectURL(u); }
+}
 async function imprimirRequisicoes(comFotos = false) {
   const lista = filtrarRet().filter((r) => !r.cancelada_em).slice().sort((a, b) => a.criado_em.localeCompare(b.criado_em));
   if (!lista.length) return toast('Nenhuma retirada no período.', 3000, 'erro');
-  toast(comFotos ? 'Preparando a impressão com fotos…' : 'Preparando a impressão…', 2500);
+  toast(comFotos ? 'Gerando o PDF com fotos…' : 'Gerando o PDF…', 3000);
   let urls = {};
-  try { urls = await api.urlsRubricas(lista.flatMap((r) => [r.rubrica_path, r.rubrica_almox_path, comFotos ? r.foto_path : null].filter(Boolean))); }
-  catch (e) { toast('Não consegui buscar as rubricas: ' + traduzErro(e), 6000, 'erro'); return; }
+  try {
+    await PDF_LIBS.reduce((p, src) => p.then(() => carregarScript(src)), Promise.resolve());
+    urls = await api.urlsRubricas(lista.flatMap((r) => [r.rubrica_path, r.rubrica_almox_path, comFotos ? r.foto_path : null].filter(Boolean)));
+  } catch (e) { toast(traduzErro(e), 6000, 'erro'); return; }
+  // baixa todas as imagens antes de montar (uma falha não derruba o PDF)
+  const imgs = {}, fotos = new Set(lista.map((r) => r.foto_path));
+  await Promise.all(Object.entries(urls).map(async ([p, u]) => { try { imgs[p] = await imagemParaPdf(u, fotos.has(p) ? 500 : 400); } catch { /* fica sem */ } }));
+  let logo = null; try { logo = await imagemParaPdf('logo.png', 500); } catch { /* sem logo */ }
+
   const baixas = lista.filter((r) => r.sienge_status === 'lancada');
   const todasBaixadas = baixas.length === lista.length;
   const ultBaixa = baixas.map((r) => r.sienge_data).filter(Boolean).sort().pop();
   const resp = [...new Set(baixas.map((r) => r.sienge_responsavel).filter(Boolean))].join(', ');
-  const img = (p) => (p && urls[p] ? `<img src="${esc(urls[p])}" alt="">` : '');
-  const corpo = lista.map((r) => {
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  const M = 8, W = 297 - 2 * M;
+  // larguras (mm) — somam 281
+  const larg = comFotos ? [66, 20, 20, 21, 42, 38, 38, 36] : [80, 22, 22, 22, 51, 42, 42];
+  const cols = larg.length;
+  const altAss = comFotos ? 26 : 16;   // altura mínima da linha da retirada
+  const cab = ['MATERIAL', 'CÓDIGO SIENGE', 'QTDE', 'DATA', 'COLABORADOR', 'ASS. COLABORADOR', 'ASS. ALMOXARIFADO', ...(comFotos ? ['FOTO'] : [])];
+  const subtit = `Reg. 7.5.5 01 · Contrato Iguá · ${fmtData(S.filtroRet.de)} a ${fmtData(S.filtroRet.ate)}${comFotos ? ' · com fotos' : ''}`;
+  const body = [];
+  for (const r of lista) {
     const n = r.itens.length;
-    return `<tbody>${r.itens.map((i, k) => `<tr>
-      <td>${esc(i.descricao)}${k === 0 && r.observacao ? `<div class="obs">Obs.: ${esc(r.observacao)}</div>` : ''}</td>
-      <td class="c">${esc(i.codigo_sienge ?? '')}</td>
-      <td class="c">${fmtQ(i.quantidade)} ${esc(i.unidade)}</td>
-      ${k === 0 ? `<td class="c" rowspan="${n}">${fmtData(r.criado_em)}<div class="obs">nº ${r.numero}</div></td>
-      <td rowspan="${n}">${esc(r.colaborador_nome)}${r.colaborador_matricula ? `<div class="obs">mat. ${esc(r.colaborador_matricula)}</div>` : ''}</td>
-      <td class="ass" rowspan="${n}">${img(r.rubrica_path)}</td>
-      <td class="ass" rowspan="${n}">${img(r.rubrica_almox_path)}</td>
-      ${comFotos ? `<td class="foto" rowspan="${n}">${r.foto_path ? img(r.foto_path) || '<span class="obs">foto indisponível</span>' : '<span class="obs">sem foto</span>'}</td>` : ''}` : ''}
-    </tr>`).join('')}</tbody>`;
-  }).join('');
-  const cols = comFotos ? 8 : 7;
-  $('#impressao').innerHTML = `<table class="req${comFotos ? ' com-fotos' : ''}">
-    <thead>
-      <tr class="cab"><td colspan="3" class="logo-cel"><img src="logo.png" alt="Construtora Axial"></td>
-        <td colspan="${cols - 3}"><div class="tit">REQUISIÇÃO DE MATERIAL</div><div class="reg">Reg. 7.5.5 01 · Contrato Iguá · ${fmtData(S.filtroRet.de)} a ${fmtData(S.filtroRet.ate)}${comFotos ? ' · com fotos' : ''}</div></td></tr>
-      <tr><th style="width:${comFotos ? 26 : 30}%">MATERIAL</th><th style="width:8%">CÓDIGO SIENGE</th><th style="width:8%">QTDE</th><th style="width:8%">DATA</th><th style="width:${comFotos ? 15 : 18}%">COLABORADOR</th><th>ASS. COLABORADOR</th><th>ASS. ALMOXARIFADO</th>${comFotos ? '<th style="width:10%">FOTO</th>' : ''}</tr>
-    </thead>
-    ${corpo}
-    <tfoot><tr><td colspan="${cols}">DATA DA BAIXA SISTEMA: ${todasBaixadas && ultBaixa ? `<b>${fmtData(ultBaixa)}</b>` : '______/______/______'}
-      &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; RESPONSÁVEL: ${todasBaixadas && resp ? `<b>${esc(resp)}</b>` : '_________________________'}</td></tr></tfoot>
-  </table>`;
-  await Promise.all($$('#impressao img').map((i) => (i.complete ? null : new Promise((ok) => { i.onload = i.onerror = ok; }))));
-  document.body.classList.add('imprimindo');
-  const fim = () => { document.body.classList.remove('imprimindo'); window.removeEventListener('afterprint', fim); };
-  window.addEventListener('afterprint', fim);
-  window.print();
-  setTimeout(fim, 1500);
+    r.itens.forEach((i, k) => {
+      const linha = [
+        { content: i.descricao + (k === 0 && r.observacao ? `\nObs.: ${r.observacao}` : '') },
+        { content: String(i.codigo_sienge ?? ''), styles: { halign: 'center' } },
+        { content: `${fmtQ(i.quantidade)} ${i.unidade}`, styles: { halign: 'center' } },
+      ];
+      if (k === 0) {
+        linha.push(
+          { content: `${fmtData(r.criado_em)}\nnº ${r.numero}`, rowSpan: n, styles: { halign: 'center' } },
+          { content: r.colaborador_nome + (r.colaborador_matricula ? `\nmat. ${r.colaborador_matricula}` : ''), rowSpan: n },
+          { content: '', rowSpan: n, img: r.rubrica_path },
+          { content: '', rowSpan: n, img: r.rubrica_almox_path });
+        if (comFotos) linha.push({ content: r.foto_path ? (imgs[r.foto_path] ? '' : 'foto indisponível') : 'sem foto', rowSpan: n, img: r.foto_path, styles: { halign: 'center', fontSize: 6.5, textColor: 120 } });
+      }
+      // a retirada inteira fica com pelo menos a altura da rubrica/foto
+      linha[0].styles = { minCellHeight: altAss / n };
+      body.push(linha);
+    });
+  }
+  const rodape = `DATA DA BAIXA SISTEMA: ${todasBaixadas && ultBaixa ? fmtData(ultBaixa) : '______/______/______'}          RESPONSÁVEL: ${todasBaixadas && resp ? resp : '_________________________'}`;
+  doc.autoTable({
+    margin: { top: M, left: M, right: M, bottom: M },
+    tableWidth: W,
+    theme: 'grid',
+    rowPageBreak: 'avoid',
+    showHead: 'everyPage',
+    showFoot: 'lastPage',
+    styles: { font: 'helvetica', fontSize: 7.5, cellPadding: 1.4, lineColor: 0, lineWidth: 0.2, textColor: 20, valign: 'middle', overflow: 'linebreak' },
+    headStyles: { fillColor: [255, 255, 255], textColor: 20, fontStyle: 'bold', fontSize: 6.5, halign: 'center' },
+    footStyles: { fillColor: [255, 255, 255], textColor: 20, fontStyle: 'normal', fontSize: 7.5 },
+    columnStyles: Object.fromEntries(larg.map((w, k) => [k, { cellWidth: w }])),
+    head: [
+      [{ content: '', colSpan: 3, styles: { minCellHeight: 16 }, logo: true }, { content: '', colSpan: cols - 3, titulo: true }],
+      cab,
+    ],
+    body,
+    foot: [[{ content: rodape, colSpan: cols }]],
+    didDrawCell(d) {
+      const c = d.cell, raw = c.raw || {};
+      if (d.section === 'head' && raw.logo && logo) {
+        const h = Math.min(c.height - 3, 11), w = h * logo.w / logo.h;
+        doc.addImage(logo.data, 'JPEG', c.x + (c.width - w) / 2, c.y + (c.height - h) / 2, w, h);
+      }
+      if (d.section === 'head' && raw.titulo) {
+        const cx = c.x + c.width / 2;
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(20); doc.text('REQUISIÇÃO DE MATERIAL', cx, c.y + c.height / 2 - 0.5, { align: 'center' });
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.text(subtit, cx, c.y + c.height / 2 + 4.5, { align: 'center' });
+      }
+      if (d.section === 'body' && raw.img && imgs[raw.img]) {
+        const im = imgs[raw.img], pad = 1.2;
+        const k = Math.min((c.width - 2 * pad) / im.w, (c.height - 2 * pad) / im.h);
+        const w = im.w * k, h = im.h * k;
+        doc.addImage(im.data, 'JPEG', c.x + (c.width - w) / 2, c.y + (c.height - h) / 2, w, h);
+      }
+    },
+  });
+  const nome = `Reg-7.5.5_${S.filtroRet.de}_a_${S.filtroRet.ate}${comFotos ? '_com-fotos' : ''}.pdf`;
+  doc.save(nome);
+  toast(`PDF pronto: ${nome}`, 5000, 'ok');
 }
 
 // ============================================================
