@@ -1,5 +1,6 @@
 // Estoque Iguá — Edge Function "convidar-usuario"
-// O administrador cria um usuário pelo app (Usuários → Novo usuário).
+// O administrador cria um usuário pelo app (Usuários → Novo usuário)
+// e pode definir senha provisória (Usuários → Editar), acao: 'senha'.
 // O Supabase manda o e-mail de convite; a pessoa clica, cria a própria
 // senha no app e já entra com o papel escolhido.
 //
@@ -42,6 +43,23 @@ Deno.serve(async (req) => {
     if (meu?.papel !== 'admin' || !meu?.ativo) return resposta({ erro: 'Só o administrador cria usuários.' }, 403);
 
     const b = await req.json().catch(() => ({}));
+
+    // Senha provisória: o admin define, a pessoa entra e o app obriga a trocar (trocar_senha)
+    if (b.acao === 'senha') {
+      const id = String(b.id ?? ''), senha = String(b.senha ?? '');
+      if (!/^[0-9a-f-]{36}$/.test(id)) return resposta({ erro: 'Usuário inválido.' }, 400);
+      if (id === eu.user.id) return resposta({ erro: 'Para a sua própria senha use "Trocar minha senha".' }, 400);
+      if (senha.length < 8 || senha.length > 72) return resposta({ erro: 'A senha precisa ter de 8 a 72 caracteres.' }, 400);
+      const { data: alvo } = await adm.auth.admin.getUserById(id);
+      if (!alvo?.user) return resposta({ erro: 'Usuário não encontrado.' }, 404);
+      const { error: eS } = await adm.auth.admin.updateUserById(id, {
+        password: senha, email_confirm: true,
+        user_metadata: { ...(alvo.user.user_metadata ?? {}), trocar_senha: true },
+      });
+      if (eS) return resposta({ erro: 'Não consegui definir a senha: ' + eS.message }, 500);
+      return resposta({ ok: true });
+    }
+
     const email = String(b.email ?? '').trim().toLowerCase();
     const nome = String(b.nome ?? '').trim().replace(/\s+/g, ' ').slice(0, 120);
     const funcao = String(b.funcao ?? '').trim().slice(0, 80);

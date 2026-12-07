@@ -265,7 +265,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 //  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
 //  (o GitHub confere — workflow "Conferir versão").
 // ============================================================
-const APP_VERSION = 'v0.4.6';
+const APP_VERSION = 'v0.4.7';
 const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
 const FUSO = 'America/Sao_Paulo';
@@ -356,7 +356,7 @@ const SB = {
     // convidado que ainda não criou a senha: o app não deixa passar da tela "Crie sua senha"
     const u = session.user;
     if (data) data._precisaSenha = (u.invited_at && !u.user_metadata?.senha_criada) ? 'convite'
-      : localStorage.getItem('ei-nova-senha') === u.id ? 'recuperar' : null;
+      : (u.user_metadata?.trocar_senha || localStorage.getItem('ei-nova-senha') === u.id) ? 'recuperar' : null;
     return data;
   },
   async entrar(email, senha) {
@@ -370,12 +370,15 @@ const SB = {
     if (error) throw error;
   },
   async novaSenha(senha) {
-    const { error } = await this.db.auth.updateUser({ password: senha, data: { senha_criada: true } });
+    const { error } = await this.db.auth.updateUser({ password: senha, data: { senha_criada: true, trocar_senha: false } });
     if (error) throw error;
     localStorage.removeItem('ei-nova-senha');
   },
   // Admin cria usuário: a função "convidar-usuario" (Supabase) manda o convite por e-mail.
-  async convidarUsuario(dados) {
+  async convidarUsuario(dados) { return this._funcaoUsuarios(dados); },
+  // Admin define senha provisória (a pessoa troca no primeiro acesso)
+  async senhaProvisoria(id, senha) { return this._funcaoUsuarios({ acao: 'senha', id, senha }); },
+  async _funcaoUsuarios(dados) {
     const { data, error } = await this.db.functions.invoke('convidar-usuario', { body: dados });
     if (error) {
       let msg = error.message;
@@ -540,6 +543,10 @@ const Demo = {
   async sair() { this.d.sessao = null; this.gravar(); },
   async esqueciSenha() { throw new Error('No modo demonstração não há envio de e-mail.'); },
   async novaSenha() {},
+  async senhaProvisoria(id, senha) {
+    if (this._eu()?.papel !== 'admin') throw new Error('Só o administrador define senha.');
+    const u = this.d.usuarios.find((x) => x.id === id); u.senha = senha; this.gravar(); return { ok: true };
+  },
   async convidarUsuario(d) {
     if (this._eu()?.papel !== 'admin') throw new Error('Só o administrador cria usuários.');
     const email = d.email.trim().toLowerCase();
@@ -871,7 +878,7 @@ async function salvarNovaSenha(ev) {
 async function esqueciSenha() {
   const email = ($('#l-email')?.value || '').trim();
   if (!email) { toast('Digite seu e-mail no campo acima e toque de novo em "Esqueci minha senha".', 5000); $('#l-email')?.focus(); return; }
-  try { await api.esqueciSenha(email); toast('Se o e-mail estiver cadastrado, chega um link para criar nova senha.', 6000, 'ok'); }
+  try { await api.esqueciSenha(email); toast('Se o e-mail estiver cadastrado, chega um link para criar nova senha. Pode levar 1 ou 2 minutos: não peça de novo, cada pedido cancela o link anterior.', 10000, 'ok'); }
   catch (e) { toast(traduzErro(e), 5000, 'erro'); }
 }
 async function sair() {
@@ -904,6 +911,7 @@ function telaHome() {
       ${ehAdmin() ? acao('materiais', 'caixa', 'Materiais', 'Cadastro, categoria e estoque mínimo', '--cor:#155F8F;--cor-bg:#e8f2fa') : ''}
       ${ehAdmin() ? acao('usuarios', 'chave', 'Usuários', 'Quem acessa o app', '--cor:#4a5560;--cor-bg:#eef0f2') : ''}
       ${acao('rubrica', 'caneta', 'Minha rubrica', semRub ? 'Ainda não cadastrada' : 'Cadastrada · trocar', '--cor:#4a5560;--cor-bg:#eef0f2')}
+      <button class="acao" style="--cor:#4a5560;--cor-bg:#eef0f2" onclick="trocarSenha()"><span class="bolha">${ico('chave')}</span><span><b>Trocar minha senha</b><small>${esc(S.perfil.email || '')}</small></span></button>
     </div>
     <p class="versao">${botaoVersao()} · Centro de custo ${CENTRO_CUSTO} no Sienge</p>
   </main>`;
@@ -1972,7 +1980,47 @@ function editarUsuario(id) {
     <div class="campo"><label>Acesso</label><select id="eu-papel">${Object.entries(PAPEIS).map(([k, t]) => `<option value="${k}" ${u.papel === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
     <label style="display:flex;gap:8px;align-items:center;margin-bottom:14px"><input type="checkbox" id="eu-ativo" ${u.ativo ? 'checked' : ''} ${u.id === S.perfil.id ? 'disabled' : ''}> Ativo (desmarque para bloquear)</label>
     <div class="linha-btns"><button class="btn sec" onclick="fecharModal()">Cancelar</button><button class="btn" onclick="salvarUsuario('${id}')">Salvar</button></div>
-    ${u.id !== S.perfil.id ? `<button class="link" style="margin-top:12px" onclick="reenviarSenha('${esc(u.email)}')">Mandar de novo o e-mail para criar senha</button>` : ''}`);
+    ${u.id !== S.perfil.id ? `<div class="card" style="margin-top:14px;background:var(--bg,#f6f7f6)">
+      <b>Senha provisória</b>
+      <p class="dica" style="margin:4px 0 8px">Se o e-mail não funcionar: defina uma senha aqui e passe para a pessoa (WhatsApp, pessoalmente). No primeiro acesso o app obriga a criar a própria senha.</p>
+      <div class="campo"><input type="text" id="eu-prov" minlength="8" maxlength="72" autocomplete="off" placeholder="Mínimo 8 caracteres"></div>
+      <button class="btn sec bloco" id="eu-prov-btn" onclick="definirSenhaProvisoria('${id}')">${ico('chave')} Definir senha provisória</button>
+      <button class="link" style="margin-top:8px" onclick="reenviarSenha('${esc(u.email)}')">Ou mandar de novo o e-mail para criar senha</button>
+    </div>` : ''}`);
+}
+async function definirSenhaProvisoria(id) {
+  const senha = $('#eu-prov').value.trim(), b = $('#eu-prov-btn');
+  if (senha.length < 8) return toast('A senha provisória precisa ter pelo menos 8 caracteres.', 4000, 'erro');
+  b.disabled = true;
+  try {
+    await api.senhaProvisoria(id, senha);
+    fecharModal(); toast('Senha provisória definida. Passe para a pessoa: ela entra com o e-mail e essa senha e o app pede para criar a própria.', 9000, 'ok');
+  } catch (e) { toast(traduzErro(e), 6000, 'erro'); b.disabled = false; }
+}
+// Trocar a própria senha (logado)
+function trocarSenha() {
+  const caixa = (id, rot) => `<div class="campo"><label for="${id}">${rot}</label>
+    <div class="senha-caixa"><input type="password" id="${id}" autocomplete="new-password" minlength="8" required>
+      <button type="button" onclick="mostrarSenha(this)" aria-label="Mostrar senha" aria-pressed="false" title="Mostrar senha">${ico('olho')}</button></div></div>`;
+  abrirModal(`<h2>Trocar minha senha</h2>
+    <form onsubmit="event.preventDefault();salvarTrocaSenha()">
+      ${caixa('ts-1', 'Nova senha')}${caixa('ts-2', 'Repita a nova senha')}
+      <p class="dica" style="margin:-4px 0 14px">Mínimo de 8 caracteres.</p>
+      <div class="linha-btns"><button type="button" class="btn sec" onclick="fecharModal()">Cancelar</button><button class="btn" id="ts-btn">Salvar</button></div>
+    </form>`);
+  setTimeout(() => $('#ts-1')?.focus(), 50);
+}
+async function salvarTrocaSenha() {
+  const s1 = $('#ts-1').value, s2 = $('#ts-2').value, b = $('#ts-btn');
+  if (s1.length < 8) return toast('A senha precisa ter pelo menos 8 caracteres.', 4000, 'erro');
+  if (s1 !== s2) return toast('As duas senhas não são iguais.', 4000, 'erro');
+  b.disabled = true; b.textContent = 'Salvando…';
+  try { await api.novaSenha(s1); fecharModal(); toast('Senha trocada. Use a nova senha no próximo acesso.', 6000, 'ok'); }
+  catch (e) {
+    const m = traduzErro(e);
+    toast(/same|different from the old/i.test(m) ? 'A nova senha precisa ser diferente da antiga.' : /reauth|recent/i.test(m) ? 'Por segurança, saia e entre de novo no app antes de trocar a senha.' : m, 6000, 'erro');
+    b.disabled = false; b.textContent = 'Salvar';
+  }
 }
 function novoUsuario() {
   abrirModal(`<h2>Novo usuário</h2>
@@ -2090,7 +2138,7 @@ function registrarSW() {
   registrarSW();
   if (linkRuim) {
     history.replaceState(null, '', location.pathname);
-    toast('Este link de nova senha expirou ou já foi usado. Peça outro em "Esqueci minha senha".', 9000, 'erro');
+    toast('Este link expirou ou já foi usado. Cada pedido novo cancela os anteriores: peça UM novo e use só o e-mail mais recente.', 12000, 'erro');
   }
   try {
     S.perfil = await api.perfilAtual();
