@@ -265,7 +265,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 //  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
 //  (o GitHub confere — workflow "Conferir versão").
 // ============================================================
-const APP_VERSION = 'v0.4.5';
+const APP_VERSION = 'v0.4.6';
 const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
 const FUSO = 'America/Sao_Paulo';
@@ -353,6 +353,10 @@ const SB = {
     if (!session) return null;
     const { data, error } = await this.db.from('perfis').select('*').eq('id', session.user.id).maybeSingle();
     if (error) throw error;
+    // convidado que ainda não criou a senha: o app não deixa passar da tela "Crie sua senha"
+    const u = session.user;
+    if (data) data._precisaSenha = (u.invited_at && !u.user_metadata?.senha_criada) ? 'convite'
+      : localStorage.getItem('ei-nova-senha') === u.id ? 'recuperar' : null;
     return data;
   },
   async entrar(email, senha) {
@@ -365,7 +369,11 @@ const SB = {
     const { error } = await this.db.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
     if (error) throw error;
   },
-  async novaSenha(senha) { const { error } = await this.db.auth.updateUser({ password: senha }); if (error) throw error; },
+  async novaSenha(senha) {
+    const { error } = await this.db.auth.updateUser({ password: senha, data: { senha_criada: true } });
+    if (error) throw error;
+    localStorage.removeItem('ei-nova-senha');
+  },
   // Admin cria usuário: a função "convidar-usuario" (Supabase) manda o convite por e-mail.
   async convidarUsuario(dados) {
     const { data, error } = await this.db.functions.invoke('convidar-usuario', { body: dados });
@@ -754,6 +762,7 @@ function desenhar({ tela, params }) {
   else if (tela === 'login') tela = 'home';
   if (TELAS_ADMIN.includes(tela) && tela !== 'material' && !ehAdmin()) tela = 'home';
   if (ehLiberador() && !TELAS_LIBERADOR.includes(tela)) tela = 'home';
+  if (S.perfil?._precisaSenha) return telaNovaSenha(S.perfil._precisaSenha === 'convite');   // sem senha não navega
   window.scrollTo(0, 0);
   (telas[tela] || telaHome)(params || {});
 }
@@ -845,6 +854,7 @@ async function salvarNovaSenha(ev) {
   btn.disabled = true; btn.textContent = 'Salvando…';
   try {
     await api.novaSenha(s1);
+    if (S.perfil) S.perfil._precisaSenha = null;
     toast('Senha alterada. Você já está dentro do app.', 5000, 'ok');
     if (!S.perfil.ativo || S.perfil.removido_em) { await api.sair(); S.perfil = null; toast('Sua senha foi trocada, mas o acesso está bloqueado. Fale com o administrador.', 7000, 'erro'); }
     else await carregarBase();
@@ -2062,7 +2072,8 @@ function registrarSW() {
     });
   }).catch(() => {});
   let recarregou = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!recarregou) { recarregou = true; location.reload(); } });
+  const tinhaVersao = !!navigator.serviceWorker.controller;   // primeira visita: não recarrega (perdia o link do e-mail)
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (tinhaVersao && !recarregou) { recarregou = true; location.reload(); } });
 }
 
 // ============================================================
@@ -2083,7 +2094,10 @@ function registrarSW() {
   }
   try {
     S.perfil = await api.perfilAtual();
-    if (recuperando && S.perfil) { history.replaceState(null, '', location.pathname); return telaNovaSenha(convite); }
+    // guarda que falta a senha: se a página recarregar (ex.: instalação do app) ou fechar, volta para esta tela
+    if (recuperando && S.perfil) localStorage.setItem('ei-nova-senha', S.perfil.id);
+    if (recuperando && S.perfil && !S.perfil._precisaSenha) S.perfil._precisaSenha = convite ? 'convite' : 'recuperar';
+    if (S.perfil?._precisaSenha) { history.replaceState(null, '', location.pathname); return telaNovaSenha(S.perfil._precisaSenha === 'convite'); }
     if (recuperando) toast('Não consegui abrir o link de nova senha. Peça outro em "Esqueci minha senha".', 9000, 'erro');
     if (S.perfil && (!S.perfil.ativo || S.perfil.removido_em)) { await api.sair(); S.perfil = null; }
     if (S.perfil) await carregarBase();
