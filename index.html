@@ -41,6 +41,7 @@ h1,h2,h3{line-height:1.2;margin:0}
 .topo button{background:rgba(255,255,255,.14);border:0;color:#fff;border-radius:10px;padding:8px 10px;display:inline-flex;gap:6px;align-items:center;cursor:pointer;font-size:14px}
 .topo button:hover{background:rgba(255,255,255,.24)}
 @media (max-width:420px){.topo button span{display:none}}
+.selo-avulso{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:6px;background:#fff1d6;color:#8a5a00;vertical-align:middle}
 .pagina{max-width:760px;margin:0 auto;padding:16px 16px 48px}
 .pagina.larga{max-width:1180px}
 .demo{background:var(--amarelo-bg);color:#6b4b00;font-size:13px;padding:8px 16px;text-align:center;border-bottom:1px solid #f0dca6}
@@ -261,7 +262,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 //  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
 //  (o GitHub confere — workflow "Conferir versão").
 // ============================================================
-const APP_VERSION = 'v0.4.2';
+const APP_VERSION = 'v0.4.3';
 const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
 const FUSO = 'America/Sao_Paulo';
@@ -526,11 +527,12 @@ const Demo = {
     if (!eu) throw new Error('Acesso não autorizado.');
     const ja = this.d.retiradas.find((r) => r.id === p.id);
     if (ja) return { numero: ja.numero, repetida: true };
-    const c = this.d.colaboradores.find((x) => x.id === p.colaborador_id);
+    const c = p.colaborador_id ? this.d.colaboradores.find((x) => x.id === p.colaborador_id)
+      : p.colaborador_avulso?.nome ? { id: null, nome: p.colaborador_avulso.nome.toUpperCase(), matricula: '', funcao: p.colaborador_avulso.funcao || '', avulso: true } : null;
     if (!c) throw new Error('Colaborador não encontrado no efetivo.');
     if (!p.itens?.length) throw new Error('Inclua pelo menos um material.');
     const itens = p.itens.map((i, k) => { const m = this.d.materiais.find((x) => x.id === i.material_id); return { id: novoId(), material_id: m.id, codigo_sienge: m.codigo_sienge, descricao: m.descricao, unidade: m.unidade, quantidade: Number(i.quantidade), ordem: k + 1 }; });
-    const r = { id: p.id, numero: ++this.d.seq, colaborador_id: c.id, colaborador_nome: c.nome, colaborador_matricula: c.matricula || '', colaborador_funcao: c.funcao,
+    const r = { id: p.id, numero: ++this.d.seq, colaborador_id: c.id, colaborador_nome: c.nome, colaborador_matricula: c.matricula || '', colaborador_funcao: c.funcao, colaborador_avulso: !!c.avulso,
       almoxarife_id: eu.id, almoxarife_nome: eu.nome, rubrica_path: p.rubrica_path, rubrica_almox_path: eu.rubrica_path, foto_path: p.foto_path || null, foto_motivo: p.foto_path ? null : (p.foto_motivo || null), observacao: p.observacao || '',
       sienge_status: 'pendente', sienge_movimento: null, sienge_data: null, sienge_responsavel: null, sienge_erro: null, cancelada_em: null, cancelada_motivo: null,
       criado_em: new Date().toISOString(), itens };
@@ -965,6 +967,7 @@ function telaRetirada() {
         <h2>${ico('pessoas')} Colaborador</h2>
         <input type="search" id="busca-col" placeholder="Nome ou matrícula" autocomplete="off" oninput="listarColaboradores()">
         <div id="res-col" class="resultados"></div>
+        <button class="btn sec bloco" style="margin-top:12px" onclick="colaboradorAvulso()">${ico('mais')} Pessoa não cadastrada: digitar o nome</button>
       </div></main>`;
     listarColaboradores();
     setTimeout(() => $('#busca-col')?.focus(), 50);
@@ -1000,7 +1003,7 @@ function telaRetirada() {
 }
 function blocoColaborador() {
   const c = S.ret.colaborador;
-  return `<div class="escolhido"><span class="avatar">${esc(iniciais(c.nome))}</span><div class="meio"><b>${esc(c.nome)}</b><br><small>${esc(c.funcao || '')}${c.matricula ? ' · mat. ' + esc(c.matricula) : ''}</small></div>
+  return `<div class="escolhido"><span class="avatar">${esc(iniciais(c.nome))}</span><div class="meio"><b>${esc(c.nome)}</b><br><small>${esc(c.funcao || '')}${c.matricula ? ' · mat. ' + esc(c.matricula) : ''}${c.avulso ? `${c.funcao ? ' · ' : ''}<span class="selo-avulso">não cadastrado</span>` : ''}</small></div>
     <button class="btn peq sec" onclick="S.ret.passo=1;desenhar({tela:'retirada'})">Trocar</button></div>`;
 }
 function listarColaboradores() {
@@ -1009,6 +1012,31 @@ function listarColaboradores() {
   $('#res-col').innerHTML = lista.length ? lista.map((c) => `<button onclick="escolherColaborador('${c.id}')"><span class="avatar">${esc(iniciais(c.nome))}</span>
     <span class="meio"><b>${esc(c.nome)}</b><br><small>${esc(c.funcao || '')}${c.matricula ? ' · mat. ' + esc(c.matricula) : ''}</small></span></button>`).join('')
     : `<div class="vazio">Ninguém encontrado.${ehAdmin() ? ' Confira o <button class="link" onclick="ir(\'efetivo\')">efetivo</button>.' : ''}</div>`;
+}
+// Quem não está no efetivo (PJ, terceiro, visitante): o almoxarife digita o nome.
+// A retirada sai com esse nome, marcada como "não cadastrado"; rubrica e foto seguem obrigatórias.
+function colaboradorAvulso() {
+  const digitado = ($('#busca-col')?.value || '').trim();
+  const pre = /\d/.test(digitado) ? '' : digitado;
+  abrirModal(`<h2>Pessoa não cadastrada</h2>
+    <p class="dica" style="margin-top:0">Use só para quem não está no efetivo (PJ, terceirizado, visitante). Rubrica e foto continuam obrigatórias.</p>
+    <form onsubmit="event.preventDefault();confirmarAvulso()">
+      <div class="campo"><label for="av-nome">Nome completo</label><input type="text" id="av-nome" maxlength="120" autocomplete="off" value="${esc(pre)}" required></div>
+      <div class="campo"><label for="av-func">Função ou empresa (opcional)</label><input type="text" id="av-func" maxlength="80" autocomplete="off" placeholder="Ex.: Encarregado, Eletricista PJ…"></div>
+      <div class="linha-btns"><button type="button" class="btn sec" onclick="fecharModal()">Cancelar</button><button class="btn">Continuar</button></div>
+    </form>`);
+  setTimeout(() => $('#av-nome')?.focus(), 50);
+}
+function confirmarAvulso() {
+  const nome = $('#av-nome').value.trim().replace(/\s+/g, ' ').toUpperCase();
+  const funcao = $('#av-func').value.trim().replace(/\s+/g, ' ');
+  if (nome.length < 5 || !nome.includes(' ')) return toast('Escreva o nome completo (nome e sobrenome).', 3500, 'erro');
+  const igual = S.colaboradores.find((c) => c.situacao === 'ativo' && semAcento(c.nome) === semAcento(nome));
+  if (igual && confirm(`${igual.nome} já está no efetivo${igual.matricula ? ` (mat. ${igual.matricula})` : ''}. Usar o cadastro dele?`)) { fecharModal(); return escolherColaborador(igual.id); }
+  fecharModal();
+  S.ret.colaborador = { id: null, avulso: true, nome, funcao, matricula: '' };
+  S.ret.passo = 2; desenhar({ tela: 'retirada' });
+  setTimeout(() => $('#busca-mat')?.focus(), 50);
 }
 function escolherColaborador(id) {
   S.ret.colaborador = S.colaboradores.find((c) => c.id === id);
@@ -1066,7 +1094,8 @@ async function salvarRetirada(foto, motivo) {
   b.disabled = true; b.textContent = 'Salvando…';
   const r = S.ret;
   const rubrica = r.rubricaPng;
-  const p = { id: r.id, colaborador_id: r.colaborador.id, rubrica_path: `retiradas/${r.id}.png`, observacao: r.obs || '',
+  const p = { id: r.id, colaborador_id: r.colaborador.id || null,
+    colaborador_avulso: r.colaborador.avulso ? { nome: r.colaborador.nome, funcao: r.colaborador.funcao || '' } : null, rubrica_path: `retiradas/${r.id}.png`, observacao: r.obs || '',
     foto_path: foto ? `retiradas/${r.id}-foto.jpg` : null, foto_motivo: foto ? null : (motivo || null),
     itens: r.itens.map((i) => ({ material_id: i.material.id, quantidade: Number(i.quantidade) })) };
   try {
@@ -1148,7 +1177,7 @@ async function verRetirada(id) {
   const r = (S.listaRet || []).find((x) => x.id === id) || (S.listaColab || []).find((x) => x.id === id);
   if (!r) return;
   abrirModal(`<h2>Retirada nº ${r.numero}</h2>
-    <p style="margin-top:0"><b>${esc(r.colaborador_nome)}</b><br><small>${esc(r.colaborador_funcao)}${r.colaborador_matricula ? ' · mat. ' + esc(r.colaborador_matricula) : ''} · ${fmtDataHora(r.criado_em)}</small></p>
+    <p style="margin-top:0"><b>${esc(r.colaborador_nome)}</b>${r.colaborador_avulso ? ' <span class="selo-avulso">não cadastrado</span>' : ''}<br><small>${esc(r.colaborador_funcao)}${r.colaborador_matricula ? ' · mat. ' + esc(r.colaborador_matricula) : ''} · ${fmtDataHora(r.criado_em)}</small></p>
     <table class="tabela"><thead><tr><th>Material</th><th>Cód.</th><th class="n">Qtde</th></tr></thead><tbody>
       ${r.itens.map((i) => `<tr><td>${esc(i.descricao)}</td><td>${esc(i.codigo_sienge ?? '')}</td><td class="n">${fmtQ(i.quantidade)} ${esc(i.unidade)}</td></tr>`).join('')}</tbody></table>
     ${r.observacao ? `<p class="dica">Obs.: ${esc(r.observacao)}</p>` : ''}
@@ -1348,7 +1377,8 @@ function desenharPainel(rets, dias) {
   const valor = (i) => Number(i.quantidade) * Number(matPorId(i.material_id)?.custo_medio || 0);
   const itens = rets.flatMap((r) => r.itens.map((i) => ({ ...i, r })));
   const vTotal = itens.reduce((s, i) => s + valor(i), 0);
-  const colabs = new Set(rets.map((r) => r.colaborador_id));
+  const chaveCol = (r) => r.colaborador_id || 'nome:' + r.colaborador_nome; // não cadastrado: agrupa pelo nome
+  const colabs = new Set(rets.map(chaveCol));
   const pend = rets.filter((r) => r.sienge_status !== 'lancada' && r.sienge_status !== 'nao_lancar').length;
   // por material
   const pm = {};
@@ -1358,10 +1388,11 @@ function desenharPainel(rets, dias) {
   const pc = {}, pf = {};
   rets.forEach((r) => {
     const v = r.itens.reduce((s, i) => s + valor(i), 0);
-    pc[r.colaborador_id] = pc[r.colaborador_id] || { nome: r.colaborador_nome, f: r.colaborador_funcao, n: 0, v: 0 };
-    pc[r.colaborador_id].n++; pc[r.colaborador_id].v += v;
+    const k = chaveCol(r);
+    pc[k] = pc[k] || { nome: r.colaborador_nome, f: r.colaborador_funcao, n: 0, v: 0 };
+    pc[k].n++; pc[k].v += v;
     const f = r.colaborador_funcao || '—';
-    pf[f] = pf[f] || { n: 0, v: 0, p: new Set() }; pf[f].n++; pf[f].v += v; pf[f].p.add(r.colaborador_id);
+    pf[f] = pf[f] || { n: 0, v: 0, p: new Set() }; pf[f].n++; pf[f].v += v; pf[f].p.add(k);
   });
   const topCol = Object.entries(pc).sort((a, b) => b[1].v - a[1].v).slice(0, 12);
   const funcoes = Object.entries(pf).map(([f, x]) => [f, { ...x, media: x.v / x.p.size }]).sort((a, b) => b[1].media - a[1].media);
@@ -1385,7 +1416,7 @@ function desenharPainel(rets, dias) {
     <div class="card"><h2>Valor retirado por mês</h2>${meses.length ? `<div class="colunas">${meses.map((k) => `<div><b>${fmtR(pmes[k])}</b><i style="height:${(pmes[k] / maxMes) * 120}px"></i>${k.slice(5)}/${k.slice(2, 4)}</div>`).join('')}</div>` : '<p class="dica">Sem dados.</p>'}</div>
     <div class="grade2">
       <div class="card"><h2>Materiais mais retirados</h2><div class="barras">${barras(topMat, maxM, (x) => `<div class="barra" title="${esc(x.d)}"><span class="nome">${esc(x.d)}</span><span class="trilho"><i style="width:${((x.v || x.q) / maxM) * 100}%"></i></span><span class="v">${fmtQ(x.q)} ${esc(x.u)}${x.v ? ' · ' + fmtR(x.v) : ''}</span></div>`) || '<p class="dica">Sem dados.</p>'}</div></div>
-      <div class="card"><h2>Colaboradores que mais retiram</h2><div class="barras">${topCol.map(([id, x]) => `<div class="barra" style="cursor:pointer" onclick="ir('colaborador',{id:'${id}'})"><span class="nome">${esc(x.nome)}</span><span class="trilho"><i style="width:${(x.v / maxC) * 100}%"></i></span><span class="v">${x.n} ret. · ${fmtR(x.v)}</span></div>`).join('') || '<p class="dica">Sem dados.</p>'}</div></div>
+      <div class="card"><h2>Colaboradores que mais retiram</h2><div class="barras">${topCol.map(([id, x]) => `<div class="barra" ${id.startsWith('nome:') ? 'title="não cadastrado"' : `style="cursor:pointer" onclick="ir('colaborador',{id:'${id}'})"`}><span class="nome">${esc(x.nome)}</span><span class="trilho"><i style="width:${(x.v / maxC) * 100}%"></i></span><span class="v">${x.n} ret. · ${fmtR(x.v)}</span></div>`).join('') || '<p class="dica">Sem dados.</p>'}</div></div>
     </div>
     <div class="grade2">
       <div class="card"><h2>Média por função</h2><table class="tabela"><thead><tr><th>Função</th><th class="n">Pessoas</th><th class="n">Retiradas</th><th class="n">Média/pessoa</th></tr></thead><tbody>
