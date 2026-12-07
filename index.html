@@ -265,7 +265,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 //  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
 //  (o GitHub confere — workflow "Conferir versão").
 // ============================================================
-const APP_VERSION = 'v0.4.4';
+const APP_VERSION = 'v0.4.5';
 const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
 const FUSO = 'America/Sao_Paulo';
@@ -366,6 +366,17 @@ const SB = {
     if (error) throw error;
   },
   async novaSenha(senha) { const { error } = await this.db.auth.updateUser({ password: senha }); if (error) throw error; },
+  // Admin cria usuário: a função "convidar-usuario" (Supabase) manda o convite por e-mail.
+  async convidarUsuario(dados) {
+    const { data, error } = await this.db.functions.invoke('convidar-usuario', { body: dados });
+    if (error) {
+      let msg = error.message;
+      try { msg = (await error.context.json()).erro || msg; } catch { /* sem corpo */ }
+      throw new Error(msg);
+    }
+    if (data?.erro) throw new Error(data.erro);
+    return data;
+  },
   async _tudo(tabela, ordem) {
     const out = [];
     for (let de = 0; ; de += 1000) {
@@ -521,6 +532,13 @@ const Demo = {
   async sair() { this.d.sessao = null; this.gravar(); },
   async esqueciSenha() { throw new Error('No modo demonstração não há envio de e-mail.'); },
   async novaSenha() {},
+  async convidarUsuario(d) {
+    if (this._eu()?.papel !== 'admin') throw new Error('Só o administrador cria usuários.');
+    const email = d.email.trim().toLowerCase();
+    if (this.d.usuarios.some((u) => u.email === email)) throw new Error('Este e-mail já tem acesso ao app.');
+    this.d.usuarios.push({ id: novoId(), nome: d.nome, email, senha: 'demo1234', papel: d.papel, funcao: d.funcao || '', ativo: true, rubrica_path: null });
+    this.gravar(); return { ok: true };
+  },
   async colaboradores() { return this.d.colaboradores.slice().sort((a, b) => a.nome.localeCompare(b.nome)); },
   async materiais() { return this.d.materiais.slice().sort((a, b) => a.descricao.localeCompare(b.descricao)); },
   async enviarRubrica(path, blob) { this.d.rubricas[path] = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); }); this.gravar(); return path; },
@@ -543,7 +561,9 @@ const Demo = {
     return { numero: r.numero };
   },
   async retiradas(f = {}) {
+    const eu = this._eu();
     return this.d.retiradas.filter((r) => {
+      if (eu?.papel === 'liberador' && r.almoxarife_id !== eu.id) return false;   // igual à regra do banco
       const dia = new Date(r.criado_em).toLocaleDateString('en-CA', { timeZone: FUSO });
       if (f.de && dia < f.de) return false;
       if (f.ate && dia > f.ate) return false;
@@ -688,6 +708,10 @@ const S = {
 };
 const app = () => $('#app');
 const ehAdmin = () => S.perfil?.papel === 'admin';
+const ehLiberador = () => S.perfil?.papel === 'liberador';
+const PAPEIS = { liberador: 'Liberador', almoxarife: 'Almoxarife', admin: 'Administrador' };
+// Liberador (encarregado que às vezes libera material): só retirada e as próprias retiradas.
+const TELAS_LIBERADOR = ['home', 'retirada', 'sucesso', 'retiradas', 'rubrica', 'login'];
 const matPorId = (id) => S.materiais.find((m) => m.id === id);
 
 let pilha = [];
@@ -729,6 +753,7 @@ function desenhar({ tela, params }) {
   if (!S.perfil) tela = 'login';
   else if (tela === 'login') tela = 'home';
   if (TELAS_ADMIN.includes(tela) && tela !== 'material' && !ehAdmin()) tela = 'home';
+  if (ehLiberador() && !TELAS_LIBERADOR.includes(tela)) tela = 'home';
   window.scrollTo(0, 0);
   (telas[tela] || telaHome)(params || {});
 }
@@ -791,13 +816,13 @@ async function fazerLogin(ev) {
   }
 }
 // Tela que abre pelo link do e-mail: cria a senha nova (a sessão veio do próprio link).
-function telaNovaSenha() {
+function telaNovaSenha(convite = false) {
   const caixa = (id, rot, auto) => `<div class="campo"><label for="${id}">${rot}</label>
     <div class="senha-caixa"><input type="password" id="${id}" autocomplete="${auto}" minlength="8" required>
       <button type="button" onclick="mostrarSenha(this)" aria-label="Mostrar senha" aria-pressed="false" title="Mostrar senha">${ico('olho')}</button></div></div>`;
   app().innerHTML = `<div class="inicio">
     <img class="logo" src="logo.png" alt="Construtora Axial">
-    <h1>Criar nova senha</h1>
+    <h1>${convite ? 'Bem-vindo! Crie sua senha' : 'Criar nova senha'}</h1>
     <p class="sub">${esc(S.perfil?.nome || '')}${S.perfil?.email ? ' · ' + esc(S.perfil.email) : ''}</p>
     <form class="card" style="width:100%;max-width:420px" onsubmit="salvarNovaSenha(event)">
       ${caixa('ns-1', 'Nova senha', 'new-password')}
@@ -853,7 +878,7 @@ function telaHome() {
   const ativos = S.colaboradores.filter((c) => c.situacao === 'ativo').length;
   const acao = (tela, icone, titulo, sub, cor = '', classe = '') =>
     `<button class="acao ${classe}" style="${cor}" onclick="ir('${tela}')"><span class="bolha">${ico(icone)}</span><span><b>${titulo}</b><small>${sub}</small></span></button>`;
-  app().innerHTML = `${topo({ titulo: 'Estoque Iguá', sub: `${S.perfil.nome} · ${ehAdmin() ? 'Administrador' : 'Almoxarifado'}`, voltarBtn: false })}
+  app().innerHTML = `${topo({ titulo: 'Estoque Iguá', sub: `${S.perfil.nome} · ${ehAdmin() ? 'Administrador' : ehLiberador() ? 'Liberador' : 'Almoxarifado'}`, voltarBtn: false })}
   <main class="pagina">
     ${fila.length ? `<div class="alerta amarelo">${ico('nuvem')}<div><b>${fila.length} retirada(s) guardada(s) neste aparelho</b> esperando internet.
       ${fila.some((f) => f.erro) ? `<br>Problema: ${esc(fila.find((f) => f.erro).erro)}` : ''}<br><button class="btn peq sec" style="margin-top:8px" onclick="Fila.enviar()">Tentar enviar agora</button></div></div>` : ''}
@@ -861,10 +886,10 @@ function telaHome() {
     ${!ativos ? `<div class="alerta amarelo">${ico('pessoas')}<div>Nenhum colaborador no efetivo. ${ehAdmin() ? `<button class="link" onclick="ir('efetivo')">Importar a planilha do RH</button>` : 'Peça ao administrador para importar a planilha do RH.'}</div></div>` : ''}
     <div class="acoes">
       ${acao('retirada', 'saida', 'Nova retirada', 'Colaborador escolhe o material e rubrica na tela', '', 'grande')}
-      ${acao('retiradas', 'lista', 'Retiradas', 'Histórico, baixa no Sienge e impressão do Reg. 7.5.5', '--cor:#1B7BB8;--cor-bg:#e8f2fa')}
-      ${acao('estoque', 'caixa', 'Estoque', 'Saldo, mínimo e histórico de cada material', '--cor:#c6701a;--cor-bg:#fdf1e3')}
+      ${acao('retiradas', 'lista', ehLiberador() ? 'Minhas retiradas' : 'Retiradas', ehLiberador() ? 'As retiradas que você liberou' : 'Histórico, baixa no Sienge e impressão do Reg. 7.5.5', '--cor:#1B7BB8;--cor-bg:#e8f2fa')}
+      ${ehLiberador() ? '' : `${acao('estoque', 'caixa', 'Estoque', 'Saldo, mínimo e histórico de cada material', '--cor:#c6701a;--cor-bg:#fdf1e3')}
       ${acao('painel', 'grafico', 'Painel', 'Consumo por material, colaborador e mês', '--cor:#5b3fa0;--cor-bg:#efe9fb')}
-      ${acao('inventarios', 'contagem', 'Inventário', 'Contagem física do almoxarifado', '--cor:#0b6b4f;--cor-bg:#e6f5ec')}
+      ${acao('inventarios', 'contagem', 'Inventário', 'Contagem física do almoxarifado', '--cor:#0b6b4f;--cor-bg:#e6f5ec')}`}
       ${ehAdmin() ? acao('efetivo', 'pessoas', 'Efetivo', `${ativos} ativos · importar planilha do RH`, '--cor:#2e9e5b;--cor-bg:#e6f5ec') : ''}
       ${ehAdmin() ? acao('materiais', 'caixa', 'Materiais', 'Cadastro, categoria e estoque mínimo', '--cor:#155F8F;--cor-bg:#e8f2fa') : ''}
       ${ehAdmin() ? acao('usuarios', 'chave', 'Usuários', 'Quem acessa o app', '--cor:#4a5560;--cor-bg:#eef0f2') : ''}
@@ -954,7 +979,7 @@ async function carregarPendentes() {
   return m;
 }
 function saldoEstimado(m) {
-  if (m.saldo_sienge == null) return null;
+  if (m.saldo_sienge == null || ehLiberador()) return null;   // liberador não vê saldo
   return Number(m.saldo_sienge) - (saldoPendente?.[m.id] || 0);
 }
 
@@ -1914,16 +1939,17 @@ async function mudarStatusInv(id, st) {
 }
 
 // ============================================================
-//  USUÁRIOS (admin) — criação é no Supabase (Authentication → Add user)
+//  USUÁRIOS (admin) — Novo usuário manda convite por e-mail (função convidar-usuario)
 // ============================================================
 async function telaUsuarios() {
   app().innerHTML = `${topo({ titulo: 'Usuários' })}<main class="pagina">
-    <div class="alerta amarelo">${ico('chave')}<div>Para incluir alguém: Supabase → Authentication → Users → <b>Add user</b> (e-mail e senha, "Auto Confirm"). A pessoa aparece aqui como almoxarife <b>bloqueada</b>: clique em Editar e marque "Ativo" para liberar.</div></div>
+    <button class="btn bloco" style="margin-bottom:12px" onclick="novoUsuario()">${ico('mais')} Novo usuário</button>
+    <p class="dica" style="margin-top:0"><b>Liberador</b>: só registra retirada e vê as que ele liberou. <b>Almoxarife</b>: retirada, estoque, painel e contagem do inventário. <b>Administrador</b>: tudo.</p>
     <div id="lista-us" class="lista"><div class="giro"></div></div></main>`;
   try {
     const us = await api.usuarios();
     $('#lista-us').innerHTML = us.map((u) => `<div class="linha" style="cursor:default"><span class="avatar">${esc(iniciais(u.nome))}</span>
-      <span class="meio"><b>${esc(u.nome)}</b><small>${esc(u.email)} · ${u.papel === 'admin' ? 'Administrador' : 'Almoxarife'}${u.ativo ? '' : ' · BLOQUEADO'}</small></span>
+      <span class="meio"><b>${esc(u.nome)}</b><small>${esc(u.email)} · ${PAPEIS[u.papel] || u.papel}${u.ativo ? '' : ' · BLOQUEADO'}</small></span>
       <span class="lado"><button class="btn sec peq" onclick="editarUsuario('${u.id}')">Editar</button></span></div>`).join('');
     S.usuarios = us;
   } catch (e) { $('#lista-us').innerHTML = `<div class="alerta vermelho">${esc(traduzErro(e))}</div>`; }
@@ -1933,9 +1959,37 @@ function editarUsuario(id) {
   abrirModal(`<h2>${esc(u.email)}</h2>
     <div class="campo"><label>Nome</label><input type="text" id="eu-nome" value="${esc(u.nome)}"></div>
     <div class="campo"><label>Função</label><input type="text" id="eu-fun" value="${esc(u.funcao)}"></div>
-    <div class="campo"><label>Acesso</label><select id="eu-papel"><option value="almoxarife" ${u.papel === 'almoxarife' ? 'selected' : ''}>Almoxarife</option><option value="admin" ${u.papel === 'admin' ? 'selected' : ''}>Administrador</option></select></div>
+    <div class="campo"><label>Acesso</label><select id="eu-papel">${Object.entries(PAPEIS).map(([k, t]) => `<option value="${k}" ${u.papel === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
     <label style="display:flex;gap:8px;align-items:center;margin-bottom:14px"><input type="checkbox" id="eu-ativo" ${u.ativo ? 'checked' : ''} ${u.id === S.perfil.id ? 'disabled' : ''}> Ativo (desmarque para bloquear)</label>
-    <div class="linha-btns"><button class="btn sec" onclick="fecharModal()">Cancelar</button><button class="btn" onclick="salvarUsuario('${id}')">Salvar</button></div>`);
+    <div class="linha-btns"><button class="btn sec" onclick="fecharModal()">Cancelar</button><button class="btn" onclick="salvarUsuario('${id}')">Salvar</button></div>
+    ${u.id !== S.perfil.id ? `<button class="link" style="margin-top:12px" onclick="reenviarSenha('${esc(u.email)}')">Mandar de novo o e-mail para criar senha</button>` : ''}`);
+}
+function novoUsuario() {
+  abrirModal(`<h2>Novo usuário</h2>
+    <p class="dica" style="margin-top:0">A pessoa recebe um e-mail com o link para criar a própria senha e já entra liberada.</p>
+    <form onsubmit="event.preventDefault();criarUsuario()">
+      <div class="campo"><label for="nu-nome">Nome</label><input type="text" id="nu-nome" maxlength="120" required autocomplete="off"></div>
+      <div class="campo"><label for="nu-email">E-mail</label><input type="email" id="nu-email" maxlength="160" required autocomplete="off"></div>
+      <div class="campo"><label for="nu-fun">Função (opcional)</label><input type="text" id="nu-fun" maxlength="80" autocomplete="off" placeholder="Ex.: Encarregado"></div>
+      <div class="campo"><label for="nu-papel">Acesso</label><select id="nu-papel">${Object.entries(PAPEIS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>
+      <div class="linha-btns"><button type="button" class="btn sec" onclick="fecharModal()">Cancelar</button><button class="btn" id="nu-btn">Enviar convite</button></div>
+    </form>`);
+  setTimeout(() => $('#nu-nome')?.focus(), 50);
+}
+async function criarUsuario() {
+  const d = { nome: $('#nu-nome').value.trim().replace(/\s+/g, ' '), email: $('#nu-email').value.trim().toLowerCase(), funcao: $('#nu-fun').value.trim(), papel: $('#nu-papel').value };
+  if (d.nome.length < 3) return toast('Informe o nome.', 3000, 'erro');
+  if (d.papel === 'admin' && !confirm(`Dar acesso de ADMINISTRADOR (tudo, inclusive usuários) para ${d.nome}?`)) return;
+  const b = $('#nu-btn'); b.disabled = true; b.textContent = 'Enviando…';
+  try {
+    await api.convidarUsuario(d);
+    fecharModal(); toast(DEMO ? `Usuário criado (demo: senha demo1234).` : `Convite enviado para ${d.email}. A pessoa cria a senha pelo link do e-mail.`, 6000, 'ok');
+    telaUsuarios();
+  } catch (e) { toast(traduzErro(e), 6000, 'erro'); b.disabled = false; b.textContent = 'Enviar convite'; }
+}
+async function reenviarSenha(email) {
+  try { await api.esqueciSenha(email); toast(`E-mail para criar senha enviado para ${email}.`, 5000, 'ok'); }
+  catch (e) { toast(traduzErro(e), 5000, 'erro'); }
 }
 async function salvarUsuario(id) {
   const campos = { nome: $('#eu-nome').value.trim(), funcao: $('#eu-fun').value.trim(), papel: $('#eu-papel').value, ativo: $('#eu-ativo').checked };
@@ -2018,7 +2072,8 @@ function registrarSW() {
   // Link do e-mail "esqueci minha senha": volta com #...type=recovery (ou com #error_code=... se expirou).
   // Lido ANTES de criar o cliente, que limpa o endereço depois de usar o link.
   const hash = location.hash;
-  const recuperando = !DEMO && /type=recovery/.test(hash);
+  const recuperando = !DEMO && /type=(recovery|invite)/.test(hash);
+  const convite = /type=invite/.test(hash);
   const linkRuim = !DEMO && /error_code=/.test(hash);
   api.iniciar();
   registrarSW();
@@ -2028,7 +2083,7 @@ function registrarSW() {
   }
   try {
     S.perfil = await api.perfilAtual();
-    if (recuperando && S.perfil) { history.replaceState(null, '', location.pathname); return telaNovaSenha(); }
+    if (recuperando && S.perfil) { history.replaceState(null, '', location.pathname); return telaNovaSenha(convite); }
     if (recuperando) toast('Não consegui abrir o link de nova senha. Peça outro em "Esqueci minha senha".', 9000, 'erro');
     if (S.perfil && (!S.perfil.ativo || S.perfil.removido_em)) { await api.sair(); S.perfil = null; }
     if (S.perfil) await carregarBase();
