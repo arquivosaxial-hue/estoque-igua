@@ -40,6 +40,7 @@ h1,h2,h3{line-height:1.2;margin:0}
 .topo .titulo small{opacity:.8;font-size:13px}
 .topo button{background:rgba(255,255,255,.14);border:0;color:#fff;border-radius:10px;padding:8px 10px;display:inline-flex;gap:6px;align-items:center;cursor:pointer;font-size:14px}
 .topo button:hover{background:rgba(255,255,255,.24)}
+@media (max-width:420px){.topo button span{display:none}}
 .pagina{max-width:760px;margin:0 auto;padding:16px 16px 48px}
 .pagina.larga{max-width:1180px}
 .demo{background:var(--amarelo-bg);color:#6b4b00;font-size:13px;padding:8px 16px;text-align:center;border-bottom:1px solid #f0dca6}
@@ -260,7 +261,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 //  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
 //  (o GitHub confere — workflow "Conferir versão").
 // ============================================================
-const APP_VERSION = 'v0.4.1';
+const APP_VERSION = 'v0.4.2';
 const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
 const FUSO = 'America/Sao_Paulo';
@@ -285,6 +286,7 @@ const IC = {
   chave:'<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/>',
   sair:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
   voltar:'<path d="m15 18-6-6 6-6"/>',
+  casa:'<path d="m3 10 9-7 9 7"/><path d="M5 9v11a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9"/>',
   imprimir:'<polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/>',
   x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   ok:'<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',
@@ -700,6 +702,19 @@ window.addEventListener('popstate', (e) => {
   desenhar(estado);
 });
 function voltar() { history.back(); }
+// Botão "Início": volta direto para a tela de atalhos, de qualquer tela.
+// Se o início já está no histórico, volta até ele (o botão Voltar do celular
+// continua coerente); senão, abre o início.
+function irInicio() {
+  if (S.ret?.itens?.length && pilha[pilha.length - 1]?.tela === 'retirada' && !confirm('Sair sem concluir a retirada? O que foi preenchido será perdido.')) return;
+  S.ret = null;
+  const i = pilha.map((e) => e.tela).lastIndexOf('home');
+  if (i >= 0 && i < pilha.length - 1) {
+    const passos = pilha.length - 1 - i;
+    pilha = pilha.slice(0, i + 2); // o popstate tira mais um e fica no início
+    history.go(-passos);
+  } else ir('home');
+}
 
 const TELAS_ADMIN = ['efetivo', 'materiais', 'usuarios', 'material', 'conferencia'];
 function desenhar({ tela, params }) {
@@ -713,11 +728,12 @@ function desenhar({ tela, params }) {
   (telas[tela] || telaHome)(params || {});
 }
 const faixaDemo = () => DEMO ? `<div class="demo">Modo demonstração — os dados ficam só neste aparelho. Logins: <b>admin</b> ou <b>ricardo</b> · senha <b>demo1234</b> · <button class="link" onclick="Demo.apagarTudo()">recomeçar demo</button></div>` : '';
-function topo({ titulo, sub = '', voltarBtn = true, extra = '' }) {
+function topo({ titulo, sub = '', voltarBtn = true, extra = '', inicioBtn = voltarBtn }) {
   return `${faixaDemo()}<header class="topo">
     ${voltarBtn ? `<button onclick="voltar()" aria-label="Voltar">${ico('voltar')}</button>` : ''}
     <div class="titulo"><b>${esc(titulo)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>
     ${extra}
+    ${inicioBtn ? `<button class="b-inicio" onclick="irInicio()" aria-label="Início">${ico('casa')}<span>Início</span></button>` : ''}
     <button onclick="sair()" aria-label="Sair">${ico('sair')}<span>Sair</span></button>
   </header>`;
 }
