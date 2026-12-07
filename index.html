@@ -244,6 +244,9 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
   .req td.c{text-align:center}
   .req td.ass{text-align:center;height:13mm;width:14%}
   .req td.ass img{max-height:12mm;max-width:100%}
+  .req td.foto{text-align:center;padding:2px}
+  .req td.foto img{height:24mm;max-width:100%;object-fit:cover;border-radius:1mm}
+  .req.com-fotos td.ass{height:25mm}
   .req tfoot td{font-size:9.5pt;padding:8px 6px;border:1px solid #000}
   .req .obs{font-size:8pt;color:#333}
   .req .cancel td{text-decoration:line-through;color:#777}
@@ -262,7 +265,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 //  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
 //  (o GitHub confere — workflow "Conferir versão").
 // ============================================================
-const APP_VERSION = 'v0.4.3';
+const APP_VERSION = 'v0.4.4';
 const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
 const FUSO = 'America/Sao_Paulo';
@@ -1089,6 +1092,7 @@ async function concluirRetirada() {
   etapaFoto();
 }
 async function salvarRetirada(foto, motivo) {
+  if (!foto) return toast('A retirada só fecha com a foto.', 3500, 'erro');
   fecharModal();
   const b = $('#b-concluir'); if (!b || b.disabled) return;
   b.disabled = true; b.textContent = 'Salvando…';
@@ -1137,7 +1141,8 @@ async function telaRetiradas() {
         <input type="date" id="f-ate" value="${f.ate}" onchange="S.filtroRet.ate=this.value;buscarRetiradas()" aria-label="Até">
       </div>
       <div class="linha-btns">
-        <button class="btn" onclick="imprimirRequisicoes()">${ico('imprimir')} Imprimir Reg. 7.5.5 do período</button>
+        <button class="btn" onclick="imprimirRequisicoes(false)">${ico('imprimir')} Imprimir Reg. 7.5.5 (sem fotos)</button>
+        <button class="btn" onclick="imprimirRequisicoes(true)">${ico('camera')} Imprimir Reg. 7.5.5 com fotos</button>
         <button class="btn sec" onclick="exportarCSV()">${ico('baixar')} Planilha (CSV)</button>
       </div>
     </div>
@@ -1213,12 +1218,13 @@ function exportarCSV() {
 }
 
 // Reg. 7.5.5 01 — mesmo layout da planilha da Axial, várias retiradas por folha.
-async function imprimirRequisicoes() {
+// comFotos = true acrescenta a coluna FOTO (foto do colaborador na hora da retirada).
+async function imprimirRequisicoes(comFotos = false) {
   const lista = filtrarRet().filter((r) => !r.cancelada_em).slice().sort((a, b) => a.criado_em.localeCompare(b.criado_em));
   if (!lista.length) return toast('Nenhuma retirada no período.', 3000, 'erro');
-  toast('Preparando a impressão…', 2000);
+  toast(comFotos ? 'Preparando a impressão com fotos…' : 'Preparando a impressão…', 2500);
   let urls = {};
-  try { urls = await api.urlsRubricas(lista.flatMap((r) => [r.rubrica_path, r.rubrica_almox_path])); }
+  try { urls = await api.urlsRubricas(lista.flatMap((r) => [r.rubrica_path, r.rubrica_almox_path, comFotos ? r.foto_path : null].filter(Boolean))); }
   catch (e) { toast('Não consegui buscar as rubricas: ' + traduzErro(e), 6000, 'erro'); return; }
   const baixas = lista.filter((r) => r.sienge_status === 'lancada');
   const todasBaixadas = baixas.length === lista.length;
@@ -1234,17 +1240,19 @@ async function imprimirRequisicoes() {
       ${k === 0 ? `<td class="c" rowspan="${n}">${fmtData(r.criado_em)}<div class="obs">nº ${r.numero}</div></td>
       <td rowspan="${n}">${esc(r.colaborador_nome)}${r.colaborador_matricula ? `<div class="obs">mat. ${esc(r.colaborador_matricula)}</div>` : ''}</td>
       <td class="ass" rowspan="${n}">${img(r.rubrica_path)}</td>
-      <td class="ass" rowspan="${n}">${img(r.rubrica_almox_path)}</td>` : ''}
+      <td class="ass" rowspan="${n}">${img(r.rubrica_almox_path)}</td>
+      ${comFotos ? `<td class="foto" rowspan="${n}">${r.foto_path ? img(r.foto_path) || '<span class="obs">foto indisponível</span>' : '<span class="obs">sem foto</span>'}</td>` : ''}` : ''}
     </tr>`).join('')}</tbody>`;
   }).join('');
-  $('#impressao').innerHTML = `<table class="req">
+  const cols = comFotos ? 8 : 7;
+  $('#impressao').innerHTML = `<table class="req${comFotos ? ' com-fotos' : ''}">
     <thead>
       <tr class="cab"><td colspan="3" class="logo-cel"><img src="logo.png" alt="Construtora Axial"></td>
-        <td colspan="4"><div class="tit">REQUISIÇÃO DE MATERIAL</div><div class="reg">Reg. 7.5.5 01 · Contrato Iguá · ${fmtData(S.filtroRet.de)} a ${fmtData(S.filtroRet.ate)}</div></td></tr>
-      <tr><th style="width:30%">MATERIAL</th><th style="width:8%">CÓDIGO SIENGE</th><th style="width:8%">QTDE</th><th style="width:8%">DATA</th><th style="width:18%">COLABORADOR</th><th>ASS. COLABORADOR</th><th>ASS. ALMOXARIFADO</th></tr>
+        <td colspan="${cols - 3}"><div class="tit">REQUISIÇÃO DE MATERIAL</div><div class="reg">Reg. 7.5.5 01 · Contrato Iguá · ${fmtData(S.filtroRet.de)} a ${fmtData(S.filtroRet.ate)}${comFotos ? ' · com fotos' : ''}</div></td></tr>
+      <tr><th style="width:${comFotos ? 26 : 30}%">MATERIAL</th><th style="width:8%">CÓDIGO SIENGE</th><th style="width:8%">QTDE</th><th style="width:8%">DATA</th><th style="width:${comFotos ? 15 : 18}%">COLABORADOR</th><th>ASS. COLABORADOR</th><th>ASS. ALMOXARIFADO</th>${comFotos ? '<th style="width:10%">FOTO</th>' : ''}</tr>
     </thead>
     ${corpo}
-    <tfoot><tr><td colspan="7">DATA DA BAIXA SISTEMA: ${todasBaixadas && ultBaixa ? `<b>${fmtData(ultBaixa)}</b>` : '______/______/______'}
+    <tfoot><tr><td colspan="${cols}">DATA DA BAIXA SISTEMA: ${todasBaixadas && ultBaixa ? `<b>${fmtData(ultBaixa)}</b>` : '______/______/______'}
       &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; RESPONSÁVEL: ${todasBaixadas && resp ? `<b>${esc(resp)}</b>` : '_________________________'}</td></tr></tfoot>
   </table>`;
   await Promise.all($$('#impressao img').map((i) => (i.complete ? null : new Promise((ok) => { i.onload = i.onerror = ok; }))));
@@ -1603,8 +1611,9 @@ async function salvarMaterialForm(id) {
 
 // ============================================================
 //  FOTO DO ROSTO depois da rubrica (mesma ideia do app da DTS)
-//  Impede um colaborador de rubricar pelo outro. Não trava a retirada:
-//  sem foto, o app pede o motivo e registra.
+//  Impede um colaborador de rubricar pelo outro. A retirada SÓ FECHA COM
+//  FOTO (decisão de 07/12/2026). MOTIVOS_SEM_FOTO fica só para exibir
+//  retiradas antigas, gravadas quando ainda dava para seguir sem foto.
 // ============================================================
 const FOTO_LADO = 640, FOTO_QUALIDADE = 0.75;
 const MOTIVOS_SEM_FOTO = { recusou: 'O colaborador não autorizou a foto', indisponivel: 'A câmera não abriu neste aparelho' };
@@ -1618,18 +1627,18 @@ function etapaFoto() {
   abrirModal(`<h2>Confirme com a foto</h2>
     <p class="dica" style="margin-top:0"><b>${esc(nome)}</b>, olhe para a câmera e toque em <b>Tirar foto</b>. A rubrica já está feita.</p>
     <div class="cam"><video id="cam-v" playsinline muted></video><div class="cam-msg" id="cam-msg">abrindo a câmera…</div></div>
-    <div id="cam-btns" class="linha-btns" style="margin-top:12px">
-      <button class="btn sec" id="cam-trocar" onclick="CAM.frontal=!CAM.frontal;abrirCamera()">Trocar câmera</button>
-      <button class="btn sec" onclick="etapaSemFoto()">Sem foto</button>
-      <button class="btn" id="cam-tirar" disabled onclick="tirarFoto()">${ico('camera')} Tirar foto</button>
-    </div>
+    <div id="cam-btns" class="linha-btns" style="margin-top:12px"></div>
     <p class="dica">A foto serve só para confirmar quem recebeu o material. Fica guardada com a retirada e só quem tem acesso ao app vê.</p>`);
   abrirCamera();
 }
+const BOTOES_CAMERA = () => `<button class="btn sec" id="cam-trocar" onclick="CAM.frontal=!CAM.frontal;abrirCamera()">Trocar câmera</button>
+  <button class="btn sec" onclick="fecharModal()">Cancelar</button>
+  <button class="btn" id="cam-tirar" disabled onclick="tirarFoto()">${ico('camera')} Tirar foto</button>`;
 async function abrirCamera() {
   pararCamera();
+  if (!$('#cam-v')) return;
+  $('#cam-btns').innerHTML = BOTOES_CAMERA();   // volta os botões (depois de uma falha eles mudam)
   const v = $('#cam-v'), msg = $('#cam-msg'), b = $('#cam-tirar');
-  if (!v) return;
   b.disabled = true; msg.hidden = false; msg.textContent = 'abrindo a câmera…';
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('sem câmera');
@@ -1641,26 +1650,20 @@ async function abrirCamera() {
     msg.hidden = true; b.disabled = false;
   } catch {
     if (!$('#cam-v')) return;
-    msg.textContent = 'Não foi possível abrir a câmera neste aparelho.';
-    $('#cam-btns').innerHTML = `<button class="btn sec" onclick="abrirCamera()">Tentar de novo</button>
-      <button class="btn" onclick="salvarRetirada(null,'indisponivel')">Seguir sem foto</button>`;
+    msg.textContent = 'Não foi possível abrir a câmera. A retirada só fecha com a foto: libere a câmera para este site nas configurações do navegador e tente de novo.';
+    $('#cam-btns').innerHTML = `<button class="btn sec" onclick="fecharModal()">Cancelar</button>
+      <button class="btn sec" onclick="CAM.frontal=!CAM.frontal;abrirCamera()">Trocar câmera</button>
+      <button class="btn" onclick="abrirCamera()">Tentar de novo</button>`;
   }
 }
 function tirarFoto() {
   const v = $('#cam-v');
-  if (!v?.videoWidth) return etapaSemFoto();
+  if (!v?.videoWidth) return toast('A câmera ainda não abriu. Aguarde ou toque em Trocar câmera.', 3500, 'erro');
   const k = Math.min(1, FOTO_LADO / Math.max(v.videoWidth, v.videoHeight));
   const c = document.createElement('canvas');
   c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
   c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);   // grava sem espelhar
   salvarRetirada(c.toDataURL('image/jpeg', FOTO_QUALIDADE), null);
-}
-function etapaSemFoto() {
-  pararCamera();
-  abrirModal(`<h2>Por que sem foto?</h2>
-    <p class="dica" style="margin-top:0">A retirada sai normalmente. Só precisamos registrar o motivo.</p>
-    ${Object.entries(MOTIVOS_SEM_FOTO).map(([k, t]) => `<button class="btn sec bloco" style="justify-content:flex-start;margin-bottom:8px" onclick="salvarRetirada(null,'${k}')">${esc(t)}</button>`).join('')}
-    <button class="btn sec bloco" onclick="etapaFoto()">← Voltar e tirar a foto</button>`);
 }
 
 // ============================================================
