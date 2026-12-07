@@ -47,6 +47,14 @@ Para testar no computador: `python -m http.server 5520` nesta pasta e abrir http
 - Trocar a chave: `python scripts/sincronizar_sienge.py --nova-chave` e rodar no SQL Editor o comando que ele mostra.
 - O app avisa na tela Estoque se a leitura ficar mais de 2 dias parada.
 
+## Baixa no Sienge (fase 3) — preparada, DESLIGADA
+- `sql/10-baixa-sienge.sql` (rodado em 07/12/2026): funções `sienge_baixas_pendentes()` e `sienge_registrar_baixa()` (mesma chave de sincronização da leitura) e o interruptor `integracao.baixa_desde` (vazio = desligada).
+- `scripts/baixar_sienge.py`: pega as retiradas pendentes e lança no Sienge movimento **tipo 99, documento REQ, CC 39, nº "EI" + nº da retirada**, na data da retirada. Antes confere código, unidade e saldo no CC 39; o que não passa vira "Erro na baixa" com o motivo. Não lança duas vezes (procura o REQ EI<nº> no Sienge antes). Registro em `%USERPROFILE%\.axial\estoque-baixa.log`.
+  - `python scripts/baixar_sienge.py` = **simulação** (não grava nada; lista mesmo com a baixa desligada).
+  - `python scripts/baixar_sienge.py --lancar` = lança de verdade (só se `baixa_desde` estiver preenchido).
+- Para ligar: 1) acertar no Sienge o saldo do CC 39 pela contagem do inventário; 2) rodar o bloco "LIGAR A BAIXA" do fim do `sql/10` com a data de início (o que é anterior vira "Não lançar"); 3) acompanhar o primeiro `--lancar` e conferir no Sienge; 4) agendar no Windows junto com a leitura.
+- O app mostra na tela Retiradas se a baixa está ligada ou desligada.
+
 ## Inventário (contagem física)
 - `sql/05-inventario.sql` (rodado em 02/12/2026): o admin abre um inventário em **Inventário → Abrir inventário**; o app guarda o saldo do Sienge daquele momento.
 - Quem conta digita a quantidade item por item no celular (salva sozinho; sem sinal, guarda no aparelho e envia depois). **Não vê o saldo do sistema**: a coluna nem é liberada para leitura.
@@ -76,5 +84,5 @@ Trocar `APP_VERSION` no `index.html` **e** `VERSION` no `sw.js` pelo mesmo núme
 1. ✅ App base, efetivo, retirada com rubrica, impressão Reg. 7.5.5, painel inicial.
 2. ✅ Leitura automática do Sienge: saldo do CC 39, entradas por NF, material novo (02/12/2026).
    ✅ Inventário pelo app: contagem às cegas e conferência com o saldo do Sienge (v0.3.0).
-3. Baixa automática no Sienge (`POST /stock-movements`, tipo 99) por tarefa agendada — depois de acertar o saldo do CC 39, que hoje tem 226 entradas e nenhuma saída.
+3. Baixa automática no Sienge (`POST /stock-movements`, tipo 99/REQ): rotina pronta e testada em simulação (07/12/2026), **desligada** até o saldo do CC 39 ser acertado com o inventário.
 4. Ficha de EPI por colaborador, empréstimo de ferramentas, inventário rotativo.

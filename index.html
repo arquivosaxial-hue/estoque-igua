@@ -266,7 +266,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 //  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
 //  (o GitHub confere — workflow "Conferir versão").
 // ============================================================
-const APP_VERSION = 'v0.4.10';
+const APP_VERSION = 'v0.4.11';
 const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
 const FUSO = 'America/Sao_Paulo';
@@ -451,6 +451,7 @@ const SB = {
     if (error) throw error;
     return data;
   },
+  async baixaDesde() { const { data, error } = await this.db.rpc('sienge_baixa_desde'); if (error) throw error; return data; },
   async ultimaLeituraSienge() {
     const { data, error } = await this.db.from('sienge_leituras').select('*').order('quando', { ascending: false }).limit(1);
     if (error) throw error;
@@ -614,6 +615,7 @@ const Demo = {
     return [{ sienge_id: 1, data: diaISO(-20), tipo: 'Compra', entrada: true, documento: 'REC', numero: '180046', serie: 'SU', quantidade: m.saldo_sienge, unidade: m.unidade, valor: (m.custo_medio || 0) * m.saldo_sienge, fornecedor: 'FORNECEDOR EXEMPLO' }];
   },
   async ultimaLeituraSienge() { return { quando: new Date().toISOString() }; },
+  async baixaDesde() { return null; },
   // Inventário no modo demonstração.
   _eu() { return this.d.usuarios.find((u) => u.id === this.d.sessao); },
   _inv(id) { this.d.inventarios = this.d.inventarios || []; this.d.invItens = this.d.invItens || []; return this.d.inventarios.find((i) => i.id === id); },
@@ -1198,6 +1200,7 @@ async function telaRetiradas() {
 async function buscarRetiradas() {
   try {
     S.listaRet = await api.retiradas({ de: S.filtroRet.de, ate: S.filtroRet.ate });
+    if (!ehLiberador()) { try { S.baixaDesde = await api.baixaDesde(); } catch { S.baixaDesde = null; } }
     listarRetiradas();
   } catch (e) { $('#res-ret').innerHTML = `<div class="alerta vermelho">${esc(traduzErro(e))}</div>`; }
 }
@@ -1217,6 +1220,7 @@ function listarRetiradas() {
       <div class="kpi ambar"><small>Baixa pendente no Sienge</small><b>${pend}</b></div>
       ${err ? `<div class="kpi"><small>Erro na baixa</small><b style="color:var(--vermelho)">${err}</b></div>` : ''}
     </div>
+    ${ehLiberador() ? '' : `<p class="dica" style="margin:-4px 0 12px">${S.baixaDesde ? `Baixa automática no Sienge <b>ligada</b> para retiradas desde ${fmtData(S.baixaDesde)} (REQ "EI" + nº da retirada).` : 'Baixa automática no Sienge <b>desligada</b>: as retiradas ficam como "Baixa pendente" até ela ser ligada.'}</p>`}
     <div class="lista">${lista.length ? lista.map((r) => `<button class="linha" onclick="verRetirada('${r.id}')" style="${r.cancelada_em ? 'opacity:.55' : ''}">
       <span class="avatar">${esc(iniciais(r.colaborador_nome))}</span>
       <span class="meio"><b>nº ${r.numero} · ${esc(r.colaborador_nome)}</b><small>${r.itens.map((i) => `${fmtQ(i.quantidade)} ${esc(i.unidade)} ${esc(i.descricao)}`).join(' · ')}</small></span>

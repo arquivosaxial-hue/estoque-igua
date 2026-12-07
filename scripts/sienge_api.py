@@ -1,4 +1,4 @@
-"""Cliente somente de leitura da API do Sienge. As credenciais vêm de %USERPROFILE%\\.axial\\sienge.env."""
+"""Cliente da API do Sienge (leitura e lançamento de movimento de estoque). Credenciais em %USERPROFILE%/.axial/sienge.env."""
 import base64
 import json
 import os
@@ -72,3 +72,17 @@ class Sienge:
     def bulk(self, caminho, **params):
         r = self._get("bulk", "/bulk-data/v1" + caminho, params)
         return r.get("data", []) if isinstance(r, dict) else (r or [])
+
+    def post(self, caminho, corpo):
+        """POST /v1<caminho>. Devolve (status, corpo). Não repete automaticamente: lançamento não é idempotente."""
+        espera = INTERVALO["rest"] - (time.time() - self._ultimo["rest"])
+        if espera > 0:
+            time.sleep(espera)
+        self._ultimo["rest"] = time.time()
+        req = urllib.request.Request(f"{self._base}/v1{caminho}", data=json.dumps(corpo).encode("utf-8"), method="POST",
+                                     headers={**self._cab, "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                return r.status, r.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode("utf-8", "replace")
