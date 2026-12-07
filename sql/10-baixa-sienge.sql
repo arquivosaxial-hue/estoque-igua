@@ -2,7 +2,7 @@
 -- ESTOQUE IGUÁ — 10 — BAIXA NO SIENGE (fase 3)
 -- ============================================================
 -- A rotina do escritório (scripts/baixar_sienge.py) pega as retiradas com
--- "Baixa pendente", lança a saída no Sienge (tipo 99, documento REQ, CC 39)
+-- "Baixa pendente", lança a saída no Sienge (tipo 9 (Retirada de Estoque), documento REQ, CC 39)
 -- e devolve o resultado. Usa a MESMA chave de sincronização da leitura
 -- (sql/04): só o computador do escritório tem a chave.
 --

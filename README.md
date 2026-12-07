@@ -8,7 +8,7 @@ Mesmo molde dos outros apps: um `index.html` só, Supabase, GitHub Pages.
 - **Almoxarife (Ricardo):** nova retirada (colaborador → materiais → rubrica na tela), histórico, impressão do Reg. 7.5.5 01, estoque, painel.
 - **Administrador:** tudo isso + efetivo (importa planilha do RH), materiais (categoria, mínimo), usuários.
 - **Sem internet:** a retirada assinada fica guardada no aparelho e sobe sozinha quando o sinal volta.
-- **Sienge:** a baixa (movimento tipo 99, documento REQ) será feita por uma rotina no computador do escritório (fase 3). A senha do Sienge nunca vai para o app.
+- **Sienge:** a baixa (movimento tipo 9 (Retirada de Estoque), documento REQ) será feita por uma rotina no computador do escritório (fase 3). A senha do Sienge nunca vai para o app.
 
 Sem a URL do Supabase configurada o app abre em **modo demonstração** (dados só no aparelho; logins `admin` e `ricardo`, senha `demo1234`).
 Para testar no computador: `python -m http.server 5520` nesta pasta e abrir http://localhost:5520.
@@ -49,7 +49,7 @@ Para testar no computador: `python -m http.server 5520` nesta pasta e abrir http
 
 ## Baixa no Sienge (fase 3) — preparada, DESLIGADA
 - `sql/10-baixa-sienge.sql` (rodado em 07/12/2026): funções `sienge_baixas_pendentes()` e `sienge_registrar_baixa()` (mesma chave de sincronização da leitura) e o interruptor `integracao.baixa_desde` (vazio = desligada).
-- `scripts/baixar_sienge.py`: pega as retiradas pendentes e lança no Sienge movimento **tipo 99, documento REQ, CC 39, nº "EI" + nº da retirada**, na data da retirada. Antes confere código, unidade e saldo no CC 39; o que não passa vira "Erro na baixa" com o motivo. Não lança duas vezes (procura o REQ EI<nº> no Sienge antes). Registro em `%USERPROFILE%\.axial\estoque-baixa.log`.
+- `scripts/baixar_sienge.py`: pega as retiradas pendentes e lança no Sienge movimento **tipo 9 (Retirada de Estoque), documento REQ, CC 39, nº "EI" + nº da retirada**, na data da retirada. Antes confere código, unidade e saldo no CC 39; o que não passa vira "Erro na baixa" com o motivo. Não lança duas vezes (procura o REQ EI<nº> no Sienge antes). Registro em `%USERPROFILE%\.axial\estoque-baixa.log`.
   - `python scripts/baixar_sienge.py` = **simulação** (não grava nada; lista mesmo com a baixa desligada).
   - `python scripts/baixar_sienge.py --lancar` = lança de verdade (só se `baixa_desde` estiver preenchido).
 - Para ligar: 1) acertar no Sienge o saldo do CC 39 pela contagem do inventário; 2) rodar o bloco "LIGAR A BAIXA" do fim do `sql/10` com a data de início (o que é anterior vira "Não lançar"); 3) acompanhar o primeiro `--lancar` e conferir no Sienge; 4) agendar no Windows junto com a leitura.
@@ -84,5 +84,5 @@ Trocar `APP_VERSION` no `index.html` **e** `VERSION` no `sw.js` pelo mesmo núme
 1. ✅ App base, efetivo, retirada com rubrica, impressão Reg. 7.5.5, painel inicial.
 2. ✅ Leitura automática do Sienge: saldo do CC 39, entradas por NF, material novo (02/12/2026).
    ✅ Inventário pelo app: contagem às cegas e conferência com o saldo do Sienge (v0.3.0).
-3. Baixa automática no Sienge (`POST /stock-movements`, tipo 99/REQ): rotina pronta e testada em simulação (07/12/2026), **desligada** até o saldo do CC 39 ser acertado com o inventário.
+3. Baixa automática no Sienge (`POST /stock-movements`, tipo 9/REQ): rotina pronta e testada em simulação (07/12/2026), **desligada** até o saldo do CC 39 ser acertado com o inventário.
 4. Ficha de EPI por colaborador, empréstimo de ferramentas, inventário rotativo.

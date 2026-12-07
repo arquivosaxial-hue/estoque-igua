@@ -1,7 +1,7 @@
 """Estoque Iguá — baixa no Sienge (fase 3).
 
 Pega no Supabase as retiradas com "Baixa pendente" e lança a saída no Sienge:
-movimento tipo 99, documento REQ, CC 39, número "EI<nº da retirada>", na data
+movimento tipo 9 (Retirada de Estoque), documento REQ, CC 39, número "EI<nº da retirada>", na data
 da retirada. Depois grava no app "Baixado no Sienge" (ou "Erro na baixa", com
 o motivo, para conferir; a rotina tenta de novo na próxima vez).
 
@@ -28,7 +28,7 @@ sys.path.insert(0, AQUI)
 from sienge_api import Sienge, ErroSienge  # noqa: E402
 from sincronizar_sienge import CENTRO_CUSTO, config_app, ler_env, PASTA  # noqa: E402
 
-TIPO_MOV = 99          # "retirada 99" (saída), o mesmo da baixa manual
+TIPO_MOV = 9           # "Retirada de Estoque" (saída) — o tipo mais usado nas baixas manuais (decisão de 07/12/2026)
 DOCUMENTO = "REQ"
 PREFIXO = "EI"         # nº do movimento no Sienge = EI + nº da retirada no app
 ARQ_LOG = os.path.join(PASTA, "estoque-baixa.log")
