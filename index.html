@@ -209,6 +209,14 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 
 .fundo-modal{position:fixed;inset:0;background:rgba(10,30,22,.5);z-index:50;display:flex;align-items:flex-end;justify-content:center}
 @media (min-width:640px){.fundo-modal{align-items:center}}
+/* câmera da retirada: tela cheia, como app de câmera */
+.fundo-modal.cheia{background:#000;align-items:stretch}
+.modal.cheia{max-width:none;width:100%;height:100%;max-height:none;border-radius:0;background:#000;color:#fff;display:flex;flex-direction:column;overflow:hidden;
+  padding:calc(12px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom))}
+.modal.cheia h2{color:#fff;margin-bottom:4px}
+.modal.cheia .dica{color:#cfd8d4}
+.modal.cheia .cam{flex:1;min-height:0;aspect-ratio:auto;border-radius:14px}
+.modal.cheia .linha-btns .btn.sec{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.3)}
 .modal{background:#fff;width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
 @media (min-width:640px){.modal{border-radius:18px}}
 .modal h2{font-size:19px;color:var(--axial-d);margin-bottom:14px}
@@ -266,7 +274,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 //  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
 //  (o GitHub confere — workflow "Conferir versão").
 // ============================================================
-const APP_VERSION = 'v0.4.12';
+const APP_VERSION = 'v0.4.13';
 const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
 const FUSO = 'America/Sao_Paulo';
@@ -790,7 +798,7 @@ function topo({ titulo, sub = '', voltarBtn = true, extra = '', inicioBtn = volt
     <button onclick="sair()" aria-label="Sair">${ico('sair')}<span>Sair</span></button>
   </header>`;
 }
-function abrirModal(html) { $('#camada').innerHTML = `<div class="fundo-modal" onclick="if(event.target===this)fecharModal()"><div class="modal">${html}</div></div>`; }
+function abrirModal(html, cheia = false) { $('#camada').innerHTML = `<div class="fundo-modal ${cheia ? 'cheia' : ''}" onclick="if(!${cheia} && event.target===this)fecharModal()"><div class="modal ${cheia ? 'cheia' : ''}">${html}</div></div>`; }
 function fecharModal() { pararCamera(); $('#camada').innerHTML = ''; }
 
 async function carregarBase() {
@@ -919,6 +927,7 @@ function telaHome() {
       ${ehAdmin() ? acao('usuarios', 'chave', 'Usuários', 'Quem acessa o app', '--cor:#4a5560;--cor-bg:#eef0f2') : ''}
       ${acao('rubrica', 'caneta', 'Minha rubrica', semRub ? 'Ainda não cadastrada' : 'Cadastrada · trocar', '--cor:#4a5560;--cor-bg:#eef0f2')}
       <button class="acao" style="--cor:#4a5560;--cor-bg:#eef0f2" onclick="trocarSenha()"><span class="bolha">${ico('chave')}</span><span><b>Trocar minha senha</b><small>Mudar a senha de acesso</small></span></button>
+      ${PEDIDO_INSTALAR ? `<button class="acao" style="--cor:#0b6b4f;--cor-bg:#e6f5ec" onclick="instalarApp()"><span class="bolha">${ico('baixar')}</span><span><b>Instalar o app</b><small>Coloca o ícone na tela inicial do celular</small></span></button>` : ''}
       <button class="acao" style="--cor:#0a2a20;--cor-bg:#fff" onclick="compartilharApp()"><span class="bolha" style="padding:3px">${QR_APP(40)}</span><span><b>Compartilhar o app</b><small>QR code para abrir no celular de outra pessoa</small></span></button>
     </div>
     <p class="versao">${botaoVersao()} · Centro de custo ${CENTRO_CUSTO} no Sienge</p>
@@ -1751,7 +1760,7 @@ function etapaFoto() {
     <p class="dica" style="margin-top:0"><b>${esc(nome)}</b>, olhe para a câmera e toque em <b>Tirar foto</b>. A rubrica já está feita.</p>
     <div class="cam"><video id="cam-v" playsinline muted></video><div class="cam-msg" id="cam-msg">abrindo a câmera…</div></div>
     <div id="cam-btns" class="linha-btns" style="margin-top:12px"></div>
-    <p class="dica">A foto serve só para confirmar quem recebeu o material. Fica guardada com a retirada e só quem tem acesso ao app vê.</p>`);
+    <p class="dica" style="margin:8px 0 0;font-size:12px">A foto serve só para confirmar quem recebeu o material. Só quem tem acesso ao app vê.</p>`, true);
   abrirCamera();
 }
 const BOTOES_CAMERA = () => `<button class="btn sec" id="cam-trocar" onclick="CAM.frontal=!CAM.frontal;abrirCamera()">Trocar câmera</button>
@@ -2201,6 +2210,16 @@ async function ativarVersaoNova() {
     if (w.state === 'installed') trocar(w);
     if (w.state === 'redundant') recarregar();
   });
+}
+// Instalar na tela inicial: o Chrome avisa quando dá; aí aparece o atalho "Instalar o app".
+let PEDIDO_INSTALAR = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); PEDIDO_INSTALAR = e; if (pilha.at(-1)?.tela === 'home' && S.perfil) telaHome(); });
+window.addEventListener('appinstalled', () => { PEDIDO_INSTALAR = null; toast('App instalado na tela inicial.', 4000, 'ok'); });
+async function instalarApp() {
+  if (!PEDIDO_INSTALAR) return;
+  PEDIDO_INSTALAR.prompt();
+  await PEDIDO_INSTALAR.userChoice.catch(() => {});
+  PEDIDO_INSTALAR = null; telaHome();
 }
 // Service worker: instala no celular e avisa quando há versão nova.
 function registrarSW() {
