@@ -266,7 +266,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 //  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
 //  (o GitHub confere — workflow "Conferir versão").
 // ============================================================
-const APP_VERSION = 'v0.4.11';
+const APP_VERSION = 'v0.4.12';
 const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
 const FUSO = 'America/Sao_Paulo';
@@ -301,6 +301,9 @@ const IC = {
   contagem:'<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m9 14 2 2 4-4"/>',
   baixar:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
 };
+// QR code do endereço do app (gerado uma vez; não depende de internet)
+const LINK_APP = 'https://estoque.frentedigital.app.br/';
+const QR_APP = (px) => `<svg viewBox="-2 -2 33 33" width="${px}" height="${px}" shape-rendering="crispEdges" role="img" aria-label="QR code do app"><rect x="-2" y="-2" width="33" height="33" fill="#fff"/><path fill="#0a2a20" d="M0 0h7v1h-7zM8 0h1v1h-1zM10 0h1v1h-1zM12 0h2v1h-2zM18 0h3v1h-3zM22 0h7v1h-7zM0 1h1v1h-1zM6 1h1v1h-1zM8 1h3v1h-3zM12 1h2v1h-2zM17 1h2v1h-2zM22 1h1v1h-1zM28 1h1v1h-1zM0 2h1v1h-1zM2 2h3v1h-3zM6 2h1v1h-1zM9 2h2v1h-2zM12 2h5v1h-5zM19 2h2v1h-2zM22 2h1v1h-1zM24 2h3v1h-3zM28 2h1v1h-1zM0 3h1v1h-1zM2 3h3v1h-3zM6 3h1v1h-1zM8 3h2v1h-2zM11 3h2v1h-2zM15 3h3v1h-3zM22 3h1v1h-1zM24 3h3v1h-3zM28 3h1v1h-1zM0 4h1v1h-1zM2 4h3v1h-3zM6 4h1v1h-1zM9 4h3v1h-3zM14 4h3v1h-3zM19 4h1v1h-1zM22 4h1v1h-1zM24 4h3v1h-3zM28 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM9 5h1v1h-1zM12 5h2v1h-2zM16 5h1v1h-1zM19 5h1v1h-1zM22 5h1v1h-1zM28 5h1v1h-1zM0 6h7v1h-7zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM20 6h1v1h-1zM22 6h7v1h-7zM8 7h1v1h-1zM10 7h1v1h-1zM12 7h1v1h-1zM14 7h2v1h-2zM17 7h2v1h-2zM0 8h1v1h-1zM2 8h2v1h-2zM5 8h3v1h-3zM9 8h1v1h-1zM13 8h1v1h-1zM16 8h5v1h-5zM22 8h1v1h-1zM25 8h1v1h-1zM27 8h2v1h-2zM2 9h1v1h-1zM4 9h2v1h-2zM9 9h1v1h-1zM11 9h3v1h-3zM16 9h1v1h-1zM18 9h3v1h-3zM22 9h3v1h-3zM28 9h1v1h-1zM2 10h1v1h-1zM4 10h5v1h-5zM10 10h4v1h-4zM18 10h1v1h-1zM20 10h1v1h-1zM24 10h1v1h-1zM26 10h2v1h-2zM0 11h2v1h-2zM3 11h3v1h-3zM9 11h4v1h-4zM15 11h1v1h-1zM18 11h1v1h-1zM20 11h5v1h-5zM28 11h1v1h-1zM0 12h2v1h-2zM5 12h2v1h-2zM10 12h2v1h-2zM14 12h1v1h-1zM17 12h1v1h-1zM19 12h1v1h-1zM25 12h2v1h-2zM0 13h1v1h-1zM2 13h3v1h-3zM7 13h1v1h-1zM14 13h2v1h-2zM19 13h1v1h-1zM21 13h2v1h-2zM26 13h3v1h-3zM2 14h5v1h-5zM8 14h1v1h-1zM10 14h1v1h-1zM12 14h2v1h-2zM16 14h1v1h-1zM19 14h4v1h-4zM26 14h3v1h-3zM0 15h1v1h-1zM2 15h3v1h-3zM10 15h1v1h-1zM12 15h1v1h-1zM14 15h2v1h-2zM20 15h1v1h-1zM23 15h2v1h-2zM27 15h1v1h-1zM1 16h2v1h-2zM4 16h5v1h-5zM10 16h2v1h-2zM14 16h1v1h-1zM16 16h1v1h-1zM18 16h1v1h-1zM20 16h2v1h-2zM24 16h2v1h-2zM27 16h1v1h-1zM1 17h3v1h-3zM5 17h1v1h-1zM14 17h2v1h-2zM18 17h1v1h-1zM20 17h1v1h-1zM23 17h1v1h-1zM25 17h3v1h-3zM0 18h1v1h-1zM3 18h1v1h-1zM5 18h5v1h-5zM11 18h5v1h-5zM23 18h1v1h-1zM26 18h1v1h-1zM2 19h1v1h-1zM4 19h1v1h-1zM11 19h1v1h-1zM13 19h2v1h-2zM17 19h1v1h-1zM19 19h3v1h-3zM23 19h1v1h-1zM26 19h1v1h-1zM1 20h4v1h-4zM6 20h2v1h-2zM10 20h1v1h-1zM12 20h3v1h-3zM17 20h10v1h-10zM8 21h2v1h-2zM16 21h1v1h-1zM18 21h3v1h-3zM24 21h5v1h-5zM0 22h7v1h-7zM8 22h1v1h-1zM10 22h1v1h-1zM12 22h1v1h-1zM14 22h1v1h-1zM16 22h2v1h-2zM19 22h2v1h-2zM22 22h1v1h-1zM24 22h2v1h-2zM27 22h1v1h-1zM0 23h1v1h-1zM6 23h1v1h-1zM8 23h3v1h-3zM12 23h3v1h-3zM16 23h1v1h-1zM18 23h1v1h-1zM20 23h1v1h-1zM24 23h2v1h-2zM27 23h2v1h-2zM0 24h1v1h-1zM2 24h3v1h-3zM6 24h1v1h-1zM10 24h1v1h-1zM12 24h1v1h-1zM15 24h1v1h-1zM17 24h1v1h-1zM20 24h5v1h-5zM26 24h1v1h-1zM0 25h1v1h-1zM2 25h3v1h-3zM6 25h1v1h-1zM8 25h1v1h-1zM11 25h1v1h-1zM13 25h1v1h-1zM15 25h2v1h-2zM24 25h2v1h-2zM28 25h1v1h-1zM0 26h1v1h-1zM2 26h3v1h-3zM6 26h1v1h-1zM8 26h3v1h-3zM12 26h3v1h-3zM16 26h1v1h-1zM18 26h1v1h-1zM23 26h1v1h-1zM26 26h1v1h-1zM28 26h1v1h-1zM0 27h1v1h-1zM6 27h1v1h-1zM9 27h2v1h-2zM12 27h1v1h-1zM16 27h1v1h-1zM18 27h1v1h-1zM20 27h1v1h-1zM22 27h4v1h-4zM27 27h1v1h-1zM0 28h7v1h-7zM8 28h2v1h-2zM12 28h4v1h-4zM19 28h2v1h-2zM22 28h1v1h-1zM27 28h1v1h-1z"/></svg>`;
 const ico = (n, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ''}</svg>`;
 
 const CATEGORIAS = ['EPI', 'Ferramenta', 'Consumo', 'Aplicação direta'];
@@ -916,6 +919,7 @@ function telaHome() {
       ${ehAdmin() ? acao('usuarios', 'chave', 'Usuários', 'Quem acessa o app', '--cor:#4a5560;--cor-bg:#eef0f2') : ''}
       ${acao('rubrica', 'caneta', 'Minha rubrica', semRub ? 'Ainda não cadastrada' : 'Cadastrada · trocar', '--cor:#4a5560;--cor-bg:#eef0f2')}
       <button class="acao" style="--cor:#4a5560;--cor-bg:#eef0f2" onclick="trocarSenha()"><span class="bolha">${ico('chave')}</span><span><b>Trocar minha senha</b><small>Mudar a senha de acesso</small></span></button>
+      <button class="acao" style="--cor:#0a2a20;--cor-bg:#fff" onclick="compartilharApp()"><span class="bolha" style="padding:3px">${QR_APP(40)}</span><span><b>Compartilhar o app</b><small>QR code para abrir no celular de outra pessoa</small></span></button>
     </div>
     <p class="versao">${botaoVersao()} · Centro de custo ${CENTRO_CUSTO} no Sienge</p>
   </main>`;
@@ -2072,6 +2076,21 @@ async function definirSenhaProvisoria(id) {
     await api.senhaProvisoria(id, senha);
     fecharModal(); toast('Senha provisória definida. Passe para a pessoa: ela entra com o e-mail e essa senha e o app pede para criar a própria.', 9000, 'ok');
   } catch (e) { toast(traduzErro(e), 6000, 'erro'); b.disabled = false; }
+}
+// QR code + link do app para passar para outra pessoa
+function compartilharApp() {
+  abrirModal(`<h2>Compartilhar o app</h2>
+    <p class="dica" style="margin-top:0">Peça para a pessoa apontar a câmera do celular para o código. O app abre no navegador; depois ela entra com o e-mail e a senha dela.</p>
+    <div style="display:flex;justify-content:center;margin:6px 0 10px">${QR_APP(240)}</div>
+    <p style="text-align:center;margin:0 0 14px"><b>${LINK_APP.replace('https://', '').replace(/\/$/, '')}</b></p>
+    <div class="linha-btns">
+      ${navigator.share ? `<button class="btn sec" onclick="navigator.share({ title: 'Estoque Iguá', url: LINK_APP }).catch(() => {})">Enviar link</button>` : `<button class="btn sec" onclick="copiarLinkApp()">Copiar link</button>`}
+      <button class="btn" onclick="fecharModal()">Fechar</button>
+    </div>`);
+}
+async function copiarLinkApp() {
+  try { await navigator.clipboard.writeText(LINK_APP); toast('Link copiado.', 3000, 'ok'); }
+  catch { toast(LINK_APP, 8000); }
 }
 // Trocar a própria senha (logado)
 function trocarSenha() {
