@@ -113,6 +113,8 @@ def main():
     for r in rets:
         num = f"{PREFIXO}{r['numero']}"
         rotulo = f"Retirada nº {r['numero']} ({r['data']}, {r['colaborador']})"
+        if r.get("status") == "erro":   # deu erro antes: tenta de novo toda vez (o saldo pode ter entrado no Sienge)
+            rotulo += " [nova tentativa]"
         if num in existentes:   # já está no Sienge (ex.: caiu a internet depois de lançar)
             registrar(r, "lancada", f"{DOCUMENTO} {num}", r["data"])
             log(f"{rotulo}: já estava no Sienge como {DOCUMENTO} {num}.")

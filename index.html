@@ -274,7 +274,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 //  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
 //  (o GitHub confere — workflow "Conferir versão").
 // ============================================================
-const APP_VERSION = 'v0.4.14';
+const APP_VERSION = 'v0.4.15';
 const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
 const FUSO = 'America/Sao_Paulo';
@@ -920,6 +920,7 @@ function telaHome() {
       ${acao('retirada', 'saida', 'Nova retirada', 'Colaborador escolhe o material e rubrica na tela', '', 'grande')}
       ${acao('retiradas', 'lista', ehLiberador() ? 'Minhas retiradas' : 'Retiradas', ehLiberador() ? 'As retiradas que você liberou' : 'Histórico, baixa no Sienge e impressão do Reg. 7.5.5', '--cor:#1B7BB8;--cor-bg:#e8f2fa')}
       ${ehLiberador() ? '' : `${acao('estoque', 'caixa', 'Estoque', 'Saldo, mínimo e histórico de cada material', '--cor:#c6701a;--cor-bg:#fdf1e3')}
+      <button class="acao" style="--cor:#c6701a;--cor-bg:#fdf1e3" onclick="baixarEstoque(this)"><span class="bolha">${ico('baixar')}</span><span><b>Baixar estoque atual</b><small>Planilha da obra para conferência (com coluna para contar)</small></span></button>
       ${acao('painel', 'grafico', 'Painel', 'Consumo por material, colaborador e mês', '--cor:#5b3fa0;--cor-bg:#efe9fb')}
       ${acao('inventarios', 'contagem', 'Inventário', 'Contagem física do almoxarifado', '--cor:#0b6b4f;--cor-bg:#e6f5ec')}`}
       ${ehAdmin() ? acao('efetivo', 'pessoas', 'Efetivo', `${ativos} ativos · importar planilha do RH`, '--cor:#2e9e5b;--cor-bg:#e6f5ec') : ''}
@@ -1431,6 +1432,49 @@ function listarEstoque() {
       <td class="n">${m.saldo_sienge == null ? '—' : fmtQ(m.saldo_sienge)}</td><td class="n">${fmtQ(saldoPendente?.[m.id] || 0)}</td>
       <td class="n ${s != null && Number(m.estoque_minimo) > 0 && s <= Number(m.estoque_minimo) ? 'alerta-min' : ''}">${s == null ? '—' : fmtQ(s)} ${esc(m.unidade)}</td><td class="n">${Number(m.estoque_minimo) ? fmtQ(m.estoque_minimo) : '—'}</td></tr>`).join('')}
     </tbody></table>` : '<div class="vazio">Nenhum material.</div>';
+}
+
+// Planilha do estoque atual da obra, para conferir no almoxarifado.
+// Aba 1: o que tem saldo (com colunas em branco para anotar a contagem); aba 2: o resto, zerado.
+async function baixarEstoque(btn) {
+  if (btn) btn.disabled = true;
+  try {
+    await carregarPendentes();
+    let lido = S.materiais.map((m) => m.saldo_lido_em).filter(Boolean).sort().pop();
+    try { const l = await api.ultimaLeituraSienge(); if (l?.quando) lido = l.quando; } catch { /* fica a data dos materiais */ }
+    const ordem = (a, b) => String(a.categoria || '').localeCompare(String(b.categoria || '')) || String(a.descricao || '').localeCompare(String(b.descricao || ''));
+    const mats = S.materiais.filter((m) => m.ativo && m.almoxarifado).map((m) => ({ ...m, pend: saldoPendente?.[m.id] || 0, est: saldoEstimado(m) }));
+    const com = mats.filter((m) => Number(m.saldo_sienge || 0) > 0 || m.pend > 0).sort(ordem);
+    const sem = mats.filter((m) => !com.includes(m)).sort(ordem);
+    const num = (v) => (v == null ? '' : Math.round(Number(v) * 1000) / 1000);
+    const cab = ['Código Sienge', 'Material', 'Unid.', 'Categoria', 'Saldo Sienge', 'Retirado s/ baixa', 'Saldo estimado', 'Mínimo', 'Contado', 'Diferença', 'Observação'];
+    const linha = (m) => [m.codigo_sienge ?? '', m.descricao, m.unidade, m.categoria, num(m.saldo_sienge ?? 0), num(m.pend), num(m.est ?? 0), num(m.estoque_minimo) || '', '', '', ''];
+    const titulo = [`Estoque Iguá · CC ${CENTRO_CUSTO} · saldo do Sienge lido em ${lido ? fmtDataHora(lido) : '—'} · gerado em ${fmtDataHora(new Date().toISOString())} por ${S.perfil.nome}`];
+    const dia = new Date().toLocaleDateString('sv-SE');
+    if (window.XLSX) {
+      const aba = (rows) => {
+        const dados = [titulo, [], cab, ...rows.map(linha)];
+        const ws = XLSX.utils.aoa_to_sheet(dados);
+        // Diferença = Contado − Saldo estimado (só quando o contado for preenchido)
+        rows.forEach((_, k) => { const r = k + 4; ws[`J${r}`] = { t: 'n', f: `IF(I${r}="","",I${r}-G${r})` }; });
+        ws['!cols'] = [10, 46, 7, 14, 12, 14, 13, 9, 10, 11, 30].map((wch) => ({ wch }));
+        ws['!autofilter'] = { ref: `A3:K${rows.length + 3}` };
+        return ws;
+      };
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, aba(com), 'Com saldo');
+      XLSX.utils.book_append_sheet(wb, aba(sem), 'Sem saldo');
+      XLSX.writeFile(wb, `estoque_CC${CENTRO_CUSTO}_${dia}.xlsx`);
+    } else {   // biblioteca de planilha não carregou: vai em CSV (abre no Excel)
+      const n = (v) => String(v).replace('.', ',');
+      const csv = '﻿' + [titulo, cab, ...com.map(linha)].map((l) => l.map((v) => `"${n(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      a.download = `estoque_CC${CENTRO_CUSTO}_${dia}.csv`; a.click();
+    }
+    toast(`Planilha baixada: ${com.length} materiais com saldo.`, 4000, 'ok');
+  } catch (e) { toast(traduzErro(e), 5000, 'erro'); }
+  finally { if (btn) btn.disabled = false; }
 }
 
 // Histórico de um material: retiradas, intervalo médio, consumo médio, quem mais usa.
