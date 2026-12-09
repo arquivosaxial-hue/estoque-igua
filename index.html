@@ -274,7 +274,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 //  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
 //  (o GitHub confere — workflow "Conferir versão").
 // ============================================================
-const APP_VERSION = 'v0.4.15';
+const APP_VERSION = 'v0.4.16';
 const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
 const FUSO = 'America/Sao_Paulo';
@@ -920,7 +920,7 @@ function telaHome() {
       ${acao('retirada', 'saida', 'Nova retirada', 'Colaborador escolhe o material e rubrica na tela', '', 'grande')}
       ${acao('retiradas', 'lista', ehLiberador() ? 'Minhas retiradas' : 'Retiradas', ehLiberador() ? 'As retiradas que você liberou' : 'Histórico, baixa no Sienge e impressão do Reg. 7.5.5', '--cor:#1B7BB8;--cor-bg:#e8f2fa')}
       ${ehLiberador() ? '' : `${acao('estoque', 'caixa', 'Estoque', 'Saldo, mínimo e histórico de cada material', '--cor:#c6701a;--cor-bg:#fdf1e3')}
-      <button class="acao" style="--cor:#c6701a;--cor-bg:#fdf1e3" onclick="baixarEstoque(this)"><span class="bolha">${ico('baixar')}</span><span><b>Baixar estoque atual</b><small>Planilha da obra para conferência (com coluna para contar)</small></span></button>
+      <button class="acao" style="--cor:#c6701a;--cor-bg:#fdf1e3" onclick="baixarEstoque()"><span class="bolha">${ico('baixar')}</span><span><b>Baixar estoque atual</b><small>Excel ou PDF da obra para conferência</small></span></button>
       ${acao('painel', 'grafico', 'Painel', 'Consumo por material, colaborador e mês', '--cor:#5b3fa0;--cor-bg:#efe9fb')}
       ${acao('inventarios', 'contagem', 'Inventário', 'Contagem física do almoxarifado', '--cor:#0b6b4f;--cor-bg:#e6f5ec')}`}
       ${ehAdmin() ? acao('efetivo', 'pessoas', 'Efetivo', `${ativos} ativos · importar planilha do RH`, '--cor:#2e9e5b;--cor-bg:#e6f5ec') : ''}
@@ -1434,23 +1434,117 @@ function listarEstoque() {
     </tbody></table>` : '<div class="vazio">Nenhum material.</div>';
 }
 
-// Planilha do estoque atual da obra, para conferir no almoxarifado.
-// Aba 1: o que tem saldo (com colunas em branco para anotar a contagem); aba 2: o resto, zerado.
-async function baixarEstoque(btn) {
-  if (btn) btn.disabled = true;
+// Estoque atual da obra, para conferir no almoxarifado: Excel (para preencher) ou PDF (para imprimir).
+function baixarEstoque() {
+  abrirModal(`<h2>Baixar estoque atual</h2>
+    <p class="dica" style="margin-top:0">Saldo estimado de cada material (Sienge − retiradas ainda não baixadas), com colunas em branco para anotar a contagem.</p>
+    <div class="acoes" style="margin:4px 0 12px">
+      <button class="acao" style="--cor:#2e9e5b;--cor-bg:#e6f5ec" onclick="gerarEstoque('xlsx', this)"><span class="bolha">${ico('lista')}</span><span><b>Excel</b><small>Planilha para preencher no computador (abas com e sem saldo)</small></span></button>
+      <button class="acao" style="--cor:#b42318;--cor-bg:#fdecea" onclick="gerarEstoque('pdf', this)"><span class="bolha">${ico('baixar')}</span><span><b>PDF</b><small>Pronto para imprimir e conferir na prateleira</small></span></button>
+    </div>
+    <label style="display:flex;gap:8px;align-items:center;margin:0 0 14px"><input type="checkbox" id="be-sem"> Incluir no PDF os materiais sem saldo</label>
+    <div class="linha-btns"><button class="btn sec" onclick="fecharModal()">Fechar</button></div>`);
+}
+async function dadosEstoque() {
+  await carregarPendentes();
+  let lido = S.materiais.map((m) => m.saldo_lido_em).filter(Boolean).sort().pop();
+  try { const l = await api.ultimaLeituraSienge(); if (l?.quando) lido = l.quando; } catch { /* fica a data dos materiais */ }
+  const ordem = (a, b) => String(a.categoria || '').localeCompare(String(b.categoria || '')) || String(a.descricao || '').localeCompare(String(b.descricao || ''));
+  const mats = S.materiais.filter((m) => m.ativo && m.almoxarifado).map((m) => ({ ...m, pend: saldoPendente?.[m.id] || 0, est: saldoEstimado(m) }));
+  const com = mats.filter((m) => Number(m.saldo_sienge || 0) > 0 || m.pend > 0).sort(ordem);
+  const sem = mats.filter((m) => !com.includes(m)).sort(ordem);
+  return { lido, com, sem, gerado: new Date().toISOString(), dia: new Date().toLocaleDateString('sv-SE') };
+}
+async function gerarEstoque(tipo, btn) {
+  const comSem = $('#be-sem')?.checked;
+  document.querySelectorAll('.modal button').forEach((b) => { b.disabled = true; });
   try {
-    await carregarPendentes();
-    let lido = S.materiais.map((m) => m.saldo_lido_em).filter(Boolean).sort().pop();
-    try { const l = await api.ultimaLeituraSienge(); if (l?.quando) lido = l.quando; } catch { /* fica a data dos materiais */ }
-    const ordem = (a, b) => String(a.categoria || '').localeCompare(String(b.categoria || '')) || String(a.descricao || '').localeCompare(String(b.descricao || ''));
-    const mats = S.materiais.filter((m) => m.ativo && m.almoxarifado).map((m) => ({ ...m, pend: saldoPendente?.[m.id] || 0, est: saldoEstimado(m) }));
-    const com = mats.filter((m) => Number(m.saldo_sienge || 0) > 0 || m.pend > 0).sort(ordem);
-    const sem = mats.filter((m) => !com.includes(m)).sort(ordem);
+    const d = await dadosEstoque();
+    if (tipo === 'pdf') await pdfEstoque(d, comSem); else planilhaEstoque(d);
+    fecharModal();
+  } catch (e) {
+    toast(traduzErro(e), 5000, 'erro');
+    document.querySelectorAll('.modal button').forEach((b) => { b.disabled = false; });
+  }
+}
+async function pdfEstoque({ lido, com, sem, gerado, dia }, comSem) {
+  toast('Gerando o PDF…', 3000);
+  await PDF_LIBS.reduce((p, src) => p.then(() => carregarScript(src)), Promise.resolve());
+  let logo = null; try { logo = await imagemParaPdf('logo.png', 500); } catch { /* sem logo */ }
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const M = 10, W = 210 - 2 * M;
+  const larg = [16, 72, 11, 18, 18, 18, 18, 19];   // somam 190
+  const cols = larg.length;
+  const subtit = `Contrato Iguá · CC ${CENTRO_CUSTO} · Sienge lido em ${lido ? fmtDataHora(lido) : '-'} · gerado em ${fmtDataHora(gerado)}`;
+  const q = (v) => (v == null ? '—' : fmtQ(v));
+  const grupo = (titulo, lista) => {
+    const out = [];
+    let cat = null;
+    lista.forEach((m) => {
+      if (m.categoria !== cat) {
+        cat = m.categoria;
+        out.push([{ content: `${titulo ? titulo + ' · ' : ''}${(cat || 'Sem categoria').toUpperCase()}`, colSpan: cols, styles: { fillColor: [235, 240, 238], fontStyle: 'bold', fontSize: 7 } }]);
+      }
+      out.push([
+        { content: String(m.codigo_sienge ?? ''), styles: { halign: 'center' } },
+        m.descricao,
+        { content: m.unidade || '', styles: { halign: 'center' } },
+        { content: q(m.saldo_sienge ?? 0), styles: { halign: 'center' } },
+        { content: m.pend ? q(m.pend) : '', styles: { halign: 'center' } },
+        { content: q(m.est ?? 0), styles: { halign: 'center', fontStyle: 'bold' } },
+        '', '',
+      ]);
+    });
+    return out;
+  };
+  const body = [...grupo('', com), ...(comSem && sem.length ? grupo('SEM SALDO', sem) : [])];
+  doc.autoTable({
+    margin: { top: M, left: M, right: M, bottom: M + 4 },
+    tableWidth: W,
+    theme: 'grid',
+    showHead: 'everyPage',
+    showFoot: 'lastPage',
+    styles: { font: 'helvetica', fontSize: 7.5, cellPadding: 1.3, lineColor: 0, lineWidth: 0.2, textColor: 20, valign: 'middle', overflow: 'linebreak', minCellHeight: 6.5 },
+    headStyles: { fillColor: [255, 255, 255], textColor: 20, fontStyle: 'bold', fontSize: 6.5, halign: 'center' },
+    footStyles: { fillColor: [255, 255, 255], textColor: 20, fontStyle: 'normal', fontSize: 7.5 },
+    columnStyles: Object.fromEntries(larg.map((w, k) => [k, { cellWidth: w }])),
+    head: [
+      [{ content: '', colSpan: 2, styles: { minCellHeight: 16 }, logo: true }, { content: '', colSpan: cols - 2, titulo: true }],
+      ['CÓDIGO', 'MATERIAL', 'UN', 'SALDO SIENGE', 'RETIRADO S/ BAIXA', 'SALDO ESTIMADO', 'CONTADO', 'OBS.'],
+    ],
+    body,
+    foot: [[{ content: `${com.length} materiais com saldo${comSem ? ` · ${sem.length} sem saldo` : ''}          CONFERIDO POR: ______________________________          DATA: ____/____/______`, colSpan: cols, styles: { minCellHeight: 10 } }]],
+    didDrawCell(dc) {
+      const c = dc.cell, raw = c.raw || {};
+      if (dc.section === 'head' && raw.logo && logo) {
+        const h = Math.min(c.height - 3, 11), w = Math.min(h * logo.w / logo.h, c.width - 4), hh = w * logo.h / logo.w;
+        doc.addImage(logo.data, 'JPEG', c.x + (c.width - w) / 2, c.y + (c.height - hh) / 2, w, hh);
+      }
+      if (dc.section === 'head' && raw.titulo) {
+        const cx = c.x + c.width / 2;
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(20); doc.text('ESTOQUE ATUAL · CONFERÊNCIA', cx, c.y + c.height / 2 - 1, { align: 'center' });
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5); doc.text(doc.splitTextToSize(subtit, c.width - 4), cx, c.y + c.height / 2 + 3.5, { align: 'center' });
+      }
+    },
+  });
+  const n = doc.getNumberOfPages();
+  for (let p = 1; p <= n; p++) {
+    doc.setPage(p); doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(110);
+    doc.text(`Saldo estimado = saldo do Sienge - retiradas do app ainda não baixadas · gerado por ${S.perfil.nome}`, M, 297 - M + 1);
+    doc.text(`Página ${p} de ${n}`, 210 - M, 297 - M + 1, { align: 'right' });
+  }
+  const nome = `estoque_CC${CENTRO_CUSTO}_${dia}.pdf`;
+  doc.save(nome);
+  toast(`PDF pronto: ${nome}`, 5000, 'ok');
+}
+// Excel — aba 1: o que tem saldo (com colunas em branco para anotar a contagem); aba 2: o resto, zerado.
+function planilhaEstoque({ lido, com, sem, gerado, dia }) {
+  {
     const num = (v) => (v == null ? '' : Math.round(Number(v) * 1000) / 1000);
     const cab = ['Código Sienge', 'Material', 'Unid.', 'Categoria', 'Saldo Sienge', 'Retirado s/ baixa', 'Saldo estimado', 'Mínimo', 'Contado', 'Diferença', 'Observação'];
     const linha = (m) => [m.codigo_sienge ?? '', m.descricao, m.unidade, m.categoria, num(m.saldo_sienge ?? 0), num(m.pend), num(m.est ?? 0), num(m.estoque_minimo) || '', '', '', ''];
-    const titulo = [`Estoque Iguá · CC ${CENTRO_CUSTO} · saldo do Sienge lido em ${lido ? fmtDataHora(lido) : '—'} · gerado em ${fmtDataHora(new Date().toISOString())} por ${S.perfil.nome}`];
-    const dia = new Date().toLocaleDateString('sv-SE');
+    const titulo = [`Estoque Iguá · CC ${CENTRO_CUSTO} · saldo do Sienge lido em ${lido ? fmtDataHora(lido) : '—'} · gerado em ${fmtDataHora(gerado)} por ${S.perfil.nome}`];
     if (window.XLSX) {
       const aba = (rows) => {
         const dados = [titulo, [], cab, ...rows.map(linha)];
@@ -1473,8 +1567,7 @@ async function baixarEstoque(btn) {
       a.download = `estoque_CC${CENTRO_CUSTO}_${dia}.csv`; a.click();
     }
     toast(`Planilha baixada: ${com.length} materiais com saldo.`, 4000, 'ok');
-  } catch (e) { toast(traduzErro(e), 5000, 'erro'); }
-  finally { if (btn) btn.disabled = false; }
+  }
 }
 
 // Histórico de um material: retiradas, intervalo médio, consumo médio, quem mais usa.
