@@ -43,11 +43,19 @@ Para testar no computador: `python -m http.server 5520` nesta pasta e abrir http
 ## Leitura do Sienge (fase 2)
 - `sql/04-sienge-leitura.sql`: tabelas `sienge_movimentos` e `sienge_leituras` e a função `sienge_sincronizar()`, que só aceita a **chave de sincronização**.
 - `scripts/sincronizar_sienge.py`: lê no Sienge o saldo do CC 39 e as movimentações desde 2025 e manda para o Supabase. Credenciais só no computador do escritório, em `%USERPROFILE%\.axial\` (`sienge.env` e `estoque.env`). Registro em `%USERPROFILE%\.axial\estoque-sync.log`.
-- Tarefa agendada do Windows **"Estoque Iguá - ler Sienge"**: 7h, 12h e 17h. Se o computador estiver desligado, roda quando ligar.
+- Tarefa agendada do Windows **"Estoque Iguá - ler Sienge"**: 7h, 12h e 17h, hoje só como reserva da leitura (a rotina principal está na nuvem, ver abaixo).
 - Trocar a chave: `python scripts/sincronizar_sienge.py --nova-chave` e rodar no SQL Editor o comando que ele mostra.
 - O app avisa na tela Estoque se a leitura ficar mais de 2 dias parada.
 
-## Baixa no Sienge (fase 3) — preparada, DESLIGADA
+## Rotina na nuvem (desde 10/12/2026) — baixa + leitura sem o computador do escritório
+- Edge Function **`rotina-sienge`** (`supabase/functions/rotina-sienge/index.ts`): faz a baixa (mesmas regras do `baixar_sienge.py`, inclusive tentar de novo as "Erro na baixa") e depois a leitura (igual ao `sincronizar_sienge.py`). "Verify JWT" desligado: a função confere sozinha quem chama.
+- Segredos no Supabase (Edge Functions → Secrets): `SIENGE_SUBDOMINIO`, `SIENGE_USUARIO`, `SIENGE_SENHA`.
+- `sql/11-rotina-nuvem.sql` (rodado em 10/12/2026): funções aceitam a service_role, passes de uso único (`rotina_passes`), histórico `rotina_execucoes` (90 dias).
+- `sql/12-agendar-rotina.sql` (rodado em 10/12/2026): pg_cron **7h, 12h e 17h** (10h, 15h, 20h UTC), todos os dias. Parar/ver: comandos no fim do arquivo.
+- Rodar na hora daqui: `python scripts/rotina_nuvem.py` (simulação) ou `--lancar` (de verdade); `--so-leitura` só lê.
+- A tarefa do Windows ficou **só com a leitura** (reserva). A baixa pelo Windows foi tirada para nunca rodar junto com a nuvem.
+
+## Baixa no Sienge (fase 3) — LIGADA desde 08/12/2026 (agora pela nuvem)
 - `sql/10-baixa-sienge.sql` (rodado em 07/12/2026): funções `sienge_baixas_pendentes()` e `sienge_registrar_baixa()` (mesma chave de sincronização da leitura) e o interruptor `integracao.baixa_desde` (vazio = desligada).
 - `scripts/baixar_sienge.py`: pega as retiradas pendentes e lança no Sienge movimento **tipo 9 (Retirada de Estoque), documento REQ, CC 39, nº "EI" + nº da retirada**, na data da retirada. Antes confere código, unidade e saldo no CC 39; o que não passa vira "Erro na baixa" com o motivo. Não lança duas vezes (procura o REQ EI<nº> no Sienge antes). Registro em `%USERPROFILE%\.axial\estoque-baixa.log`.
   - `python scripts/baixar_sienge.py` = **simulação** (não grava nada; lista mesmo com a baixa desligada).
