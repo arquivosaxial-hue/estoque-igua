@@ -274,11 +274,13 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 //  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
 //  (o GitHub confere — workflow "Conferir versão").
 // ============================================================
-const APP_VERSION = 'v0.4.18';
+const APP_VERSION = 'v0.4.19';
 const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
 const FUSO = 'America/Sao_Paulo';
 const CENTRO_CUSTO = 39;
+const TIPO_COMPRA = 1;      // movimento do Sienge "Compra" (entrada com nota/documento: DANF, NFE, NFS, REC, FAT…)
+const BAIXA_INICIO = '2026-12-08';   // antes disso as retiradas não eram lançadas no Sienge (saldo só acertado no inventário)
 
 // Sem Supabase configurado → MODO DEMONSTRAÇÃO (dados só neste aparelho).
 const DEMO = /COLE_AQUI/.test(SUPABASE_URL + SUPABASE_KEY);
@@ -463,6 +465,15 @@ const SB = {
     return data;
   },
   async baixaDesde() { const { data, error } = await this.db.rpc('sienge_baixa_desde'); if (error) throw error; return data; },
+  // Última compra (entrada tipo 1 do Sienge, com nota/documento) de cada material: { material_id: movimento }
+  async ultimasCompras() {
+    const { data, error } = await this.db.from('sienge_movimentos').select('material_id, data, documento, numero, fornecedor, quantidade, valor, unidade')
+      .eq('entrada', true).eq('tipo_id', TIPO_COMPRA).not('material_id', 'is', null).order('data', { ascending: false }).limit(5000);
+    if (error) throw error;
+    const m = {};
+    data.forEach((x) => { if (!m[x.material_id]) m[x.material_id] = x; });
+    return m;
+  },
   // Rotina do Sienge na nuvem (sql/11): histórico (só admin vê) e "Rodar agora".
   async execucoesRotina(n = 30) {
     const { data, error } = await this.db.from('rotina_execucoes').select('*').order('quando', { ascending: false }).limit(n);
@@ -639,10 +650,11 @@ const Demo = {
   async movimentosSienge(materialId) {
     const m = this.d.materiais.find((x) => x.id === materialId);
     if (!m || !m.saldo_sienge) return [];
-    return [{ sienge_id: 1, data: diaISO(-20), tipo: 'Compra', entrada: true, documento: 'REC', numero: '180046', serie: 'SU', quantidade: m.saldo_sienge, unidade: m.unidade, valor: (m.custo_medio || 0) * m.saldo_sienge, fornecedor: 'FORNECEDOR EXEMPLO' }];
+    return [{ sienge_id: 1, data: diaISO(-20), tipo_id: 1, tipo: 'Compra', entrada: true, documento: 'REC', numero: '180046', serie: 'SU', quantidade: m.saldo_sienge, unidade: m.unidade, valor: (m.custo_medio || 0) * m.saldo_sienge, fornecedor: 'FORNECEDOR EXEMPLO' }];
   },
   async ultimaLeituraSienge() { return { quando: new Date().toISOString() }; },
   async baixaDesde() { return null; },
+  async ultimasCompras() { const m = {}; this.d.materiais.filter((x) => x.saldo_sienge).forEach((x) => { m[x.id] = { material_id: x.id, data: diaISO(-20), documento: 'DANF', numero: '180046', fornecedor: 'FORNECEDOR EXEMPLO', quantidade: x.saldo_sienge, valor: (x.custo_medio || 0) * x.saldo_sienge, unidade: x.unidade }; }); return m; },
   async execucoesRotina() { return [{ id: 1, quando: new Date().toISOString(), origem: 'agendamento', simulacao: false, ok: true, resumo: 'baixa: 0 ok, 0 com problema · leitura: 0 saldos', log: 'Modo demonstração.' }]; },
   async rodarRotina() { return { ok: true, resumo: 'demonstração', log: ['Modo demonstração: nada foi feito.'] }; },
   // Inventário no modo demonstração.
@@ -1478,10 +1490,11 @@ async function telaEstoque() {
     <div class="card"><div class="filtros">
       <input type="search" id="e-busca" placeholder="Buscar material ou código" oninput="listarEstoque()">
       <select id="e-cat" onchange="listarEstoque()"><option value="">Todas as categorias</option>${CATEGORIAS.filter((c) => c !== 'Aplicação direta').map((c) => `<option>${c}</option>`).join('')}</select>
-      <select id="e-filtro" onchange="listarEstoque()"><option value="">Todos</option><option value="min">Abaixo do mínimo</option><option value="saldo">Com saldo</option></select>
+      <select id="e-filtro" onchange="listarEstoque()"><option value="">Todos</option><option value="min">Abaixo do mínimo</option><option value="saldo">Com saldo</option><option value="zero">Zerados</option></select>
     </div><div id="res-est" class="rolar"><div class="giro"></div></div></div>
   </main>`;
   try { await carregarPendentes(); } catch (e) { toast(traduzErro(e), 4000, 'erro'); }
+  try { S.ultCompras = await api.ultimasCompras(); } catch { S.ultCompras = {}; }
   listarEstoque();
   // Avisa se a leitura automática do Sienge parou (mais de 2 dias sem ler).
   try {
@@ -1497,11 +1510,12 @@ function listarEstoque() {
   const q = semAcento($('#e-busca').value), cat = $('#e-cat').value, fl = $('#e-filtro').value;
   const lista = S.materiais.filter((m) => m.ativo && m.almoxarifado && (!cat || m.categoria === cat)
     && (!q || semAcento(m.descricao).includes(q) || String(m.codigo_sienge || '').startsWith(q))).map((m) => ({ m, s: saldoEstimado(m) }))
-    .filter(({ m, s }) => (fl === 'min' ? s != null && s <= Number(m.estoque_minimo) && Number(m.estoque_minimo) > 0 : fl === 'saldo' ? s > 0 : true));
-  $('#res-est').innerHTML = lista.length ? `<table class="tabela"><thead><tr><th>Material</th><th>Cód.</th><th>Categoria</th><th class="n">Sienge</th><th class="n">Retirado s/ baixa</th><th class="n">Estimado</th><th class="n">Mínimo</th></tr></thead><tbody>
+    .filter(({ m, s }) => (fl === 'min' ? s != null && s <= Number(m.estoque_minimo) && Number(m.estoque_minimo) > 0 : fl === 'saldo' ? s > 0 : fl === 'zero' ? s != null && s <= 0 : true));
+  $('#res-est').innerHTML = lista.length ? `<table class="tabela"><thead><tr><th>Material</th><th>Cód.</th><th>Categoria</th><th class="n">Sienge</th><th class="n">Retirado s/ baixa</th><th class="n">Estimado</th><th class="n">Mínimo</th><th>Última compra</th></tr></thead><tbody>
     ${lista.map(({ m, s }) => `<tr class="clica" onclick="ir('material',{id:'${m.id}'})"><td>${esc(m.descricao)}</td><td>${esc(m.codigo_sienge ?? '')}</td><td><span class="selo ${esc(m.categoria)}">${esc(m.categoria)}</span></td>
       <td class="n">${m.saldo_sienge == null ? '—' : fmtQ(m.saldo_sienge)}</td><td class="n">${fmtQ(saldoPendente?.[m.id] || 0)}</td>
-      <td class="n ${s != null && Number(m.estoque_minimo) > 0 && s <= Number(m.estoque_minimo) ? 'alerta-min' : ''}">${s == null ? '—' : fmtQ(s)} ${esc(m.unidade)}</td><td class="n">${Number(m.estoque_minimo) ? fmtQ(m.estoque_minimo) : '—'}</td></tr>`).join('')}
+      <td class="n ${s != null && Number(m.estoque_minimo) > 0 && s <= Number(m.estoque_minimo) ? 'alerta-min' : ''}">${s == null ? '—' : fmtQ(s)} ${esc(m.unidade)}</td><td class="n">${Number(m.estoque_minimo) ? fmtQ(m.estoque_minimo) : '—'}</td>
+      <td>${(() => { const c = S.ultCompras?.[m.id]; return c ? `${fmtData(c.data)}<br><small>há ${diasDesde(c.data)} d · ${esc(c.documento || '')}</small>` : '<small>—</small>'; })()}</td></tr>`).join('')}
     </tbody></table>` : '<div class="vazio">Nenhum material.</div>';
 }
 
@@ -1650,9 +1664,10 @@ async function telaMaterial({ id }) {
   try {
     const [todasR, movs] = await Promise.all([api.retiradas({ de: diaISO(-365) }), api.movimentosSienge(id).catch(() => [])]);
     const todas = todasR.filter((r) => !r.cancelada_em);
-    const entradas = movs.filter((x) => x.entrada);
-    const comprado12 = entradas.filter((x) => x.data >= diaISO(-365)).reduce((a, x) => a + Number(x.quantidade), 0);
-    const ultCompra = entradas[0]?.data || null;
+    const compras = movs.filter((x) => x.entrada && Number(x.tipo_id) === TIPO_COMPRA);   // mais nova primeiro
+    const comprado12 = compras.filter((x) => x.data >= diaISO(-365)).reduce((a, x) => a + Number(x.quantidade), 0);
+    const ultCompra = compras[0]?.data || null;
+    const duracao = duracaoCompras(movs);
     const usos = todas.flatMap((r) => r.itens.filter((i) => i.material_id === id).map((i) => ({ r, q: Number(i.quantidade) }))).sort((a, b) => a.r.criado_em.localeCompare(b.r.criado_em));
     const total = usos.reduce((s, u) => s + u.q, 0);
     const dias = usos.length ? Math.max(1, (Date.now() - Date.parse(usos[0].r.criado_em)) / 864e5) : 0;
@@ -1673,8 +1688,9 @@ async function telaMaterial({ id }) {
         <div class="kpi ${cobertura != null && cobertura < 15 ? 'ambar' : ''}"><small>Dá para quantos dias</small><b>${cobertura == null ? '—' : Math.floor(cobertura)}</b></div>
         <div class="kpi"><small>Custo médio (Sienge)</small><b style="font-size:20px">${m.custo_medio ? fmtR(m.custo_medio) : '—'}</b></div>
         <div class="kpi"><small>Comprado em 12 meses (Sienge)</small><b>${fmtQ(comprado12)}</b> ${esc(m.unidade)}</div>
-        <div class="kpi"><small>Última compra</small><b style="font-size:20px">${ultCompra ? fmtData(ultCompra) : '—'}</b></div>
+        <div class="kpi"><small>Última compra (com nota)</small><b style="font-size:20px">${ultCompra ? fmtData(ultCompra) : '—'}</b>${ultCompra ? ` <small>há ${diasDesde(ultCompra)} dias</small>` : ''}</div>
       </div>
+      ${cardCompras(m, compras, duracao, s, porDia)}
       <div class="grade2">
         <div class="card"><h2>Quem mais retira</h2><div class="barras">${top.length ? top.map(([n, q]) => `<div class="barra"><span class="nome">${esc(n)}</span><span class="trilho"><i style="width:${(q / maxTop) * 100}%"></i></span><span class="v">${fmtQ(q)}</span></div>`).join('') : '<p class="dica">Sem retiradas.</p>'}</div></div>
         <div class="card"><h2>Retiradas</h2><div class="rolar" style="max-height:420px;overflow:auto"><table class="tabela"><thead><tr><th>Data</th><th>Colaborador</th><th class="n">Qtde</th></tr></thead><tbody>
@@ -1684,9 +1700,68 @@ async function telaMaterial({ id }) {
         ${movs.map((x) => `<tr><td>${fmtData(x.data)}</td><td>${x.entrada ? '<span class="selo lancada">entrada</span>' : '<span class="selo cinza">saída</span>'} ${esc(x.tipo)}</td>
           <td>${esc([x.documento, x.numero].filter(Boolean).join(' '))}${x.serie ? ' / ' + esc(x.serie) : ''}</td><td>${esc(x.fornecedor)}</td>
           <td class="n">${fmtQ(x.quantidade)} ${esc(x.unidade)}</td><td class="n">${fmtR(x.valor)}</td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhuma movimentação no Sienge.</td></tr>'}
-        </tbody></table></div><p class="dica">Lido do Sienge automaticamente pelo computador do escritório.</p></div>
+        </tbody></table></div><p class="dica">Lido do Sienge automaticamente às 7h, 12h e 17h.</p></div>
       ${ehAdmin() ? `<button class="btn sec" onclick="editarMaterial('${m.id}')">${ico('caneta')} Editar material</button>` : ''}`;
   } catch (e) { $('#det-mat').innerHTML = `<div class="alerta vermelho">${esc(traduzErro(e))}</div>`; }
+}
+
+// Dias inteiros entre uma data (AAAA-MM-DD) e hoje (ou outra data).
+function diasDesde(d, ate = new Date().toLocaleDateString('en-CA', { timeZone: FUSO })) {
+  return Math.max(0, Math.round((Date.parse(ate) - Date.parse(String(d).slice(0, 10))) / 864e5));
+}
+// Para cada compra (entrada tipo 1), até quando durou: refaz o saldo do material no
+// CC 39 pela sequência de movimentações do Sienge e procura o primeiro momento em
+// que ele chegou a zero depois da compra (ou se chegou outra compra antes disso).
+// Devolve { sienge_id: { zerou, porAjuste, novaCompra } }.
+function duracaoCompras(movs) {
+  const asc = movs.slice().sort((a, b) => a.data.localeCompare(b.data) || (b.entrada ? 1 : 0) - (a.entrada ? 1 : 0) || Number(a.sienge_id) - Number(b.sienge_id));
+  let saldo = 0;
+  const bal = asc.map((x) => (saldo += (x.entrada ? 1 : -1) * Number(x.quantidade)));
+  const out = {};
+  asc.forEach((x, i) => {
+    if (!x.entrada || Number(x.tipo_id) !== TIPO_COMPRA) return;
+    const r = {};
+    for (let j = i + 1; j < asc.length; j++) {
+      const y = asc[j];
+      if (y.entrada && Number(y.tipo_id) === TIPO_COMPRA) { r.novaCompra = y.data; break; }
+      if (bal[j] <= 1e-9) { r.zerou = y.data; r.porAjuste = /^(INV|ZERA)/i.test(y.numero || '') || y.data < BAIXA_INICIO; break; }
+    }
+    out[x.sienge_id] = r;
+  });
+  // desde quando está zerado (última vez que o saldo caiu a zero e não voltou)
+  for (let j = asc.length - 1; j >= 0 && bal[j] <= 1e-9; j--) out._zeradoDesde = asc[j].data;
+  return out;
+}
+// Card "Última entrada com nota fiscal" + histórico das compras e quanto cada uma durou.
+function cardCompras(m, compras, duracao, saldoEst, porDia) {
+  const un = esc(m.unidade);
+  const nota = (x) => esc([x.documento, x.numero].filter(Boolean).join(' ')) + (x.serie ? ' / ' + esc(x.serie) : '');
+  const durou = (x, k) => {
+    const d = duracao[x.sienge_id] || {};
+    if (d.zerou) return `zerou em ${fmtData(d.zerou)} · <b>${diasDesde(x.data, d.zerou)} dias</b>${d.porAjuste ? ' <small>(no acerto do inventário)</small>' : ''}`;
+    if (d.novaCompra) return `<small>nova compra em ${fmtData(d.novaCompra)} antes de zerar</small>`;
+    return k === 0 ? `ainda em estoque · ${diasDesde(x.data)} dias até agora` : '—';
+  };
+  if (!compras.length) return `<div class="card"><h2>Última entrada com nota fiscal</h2><p class="dica" style="margin:0">Nenhuma compra deste material no CC ${CENTRO_CUSTO} do Sienge (o saldo pode ter vindo do acerto do inventário ou de transferência).</p></div>`;
+  const u = compras[0], du = duracao[u.sienge_id] || {};
+  const unit = Number(u.quantidade) ? Number(u.valor) / Number(u.quantidade) : null;
+  let situacao;
+  if (saldoEst != null && saldoEst > 1e-9) {
+    const prev = porDia > 0 ? Math.floor(saldoEst / porDia) : null;
+    situacao = `Ainda tem <b>${fmtQ(saldoEst)} ${un}</b>.` + (prev != null ? ` No ritmo das retiradas do app (${fmtQ(Math.round(porDia * 300) / 10)} ${un}/mês), <b>zera em uns ${prev} dias</b> (por volta de ${fmtData(diaISO(prev))}).` : ' Ainda sem retiradas no app para prever quando zera.');
+  } else if (du.zerou) {
+    situacao = `<b style="color:var(--vermelho)">Zerado.</b> Zerou em ${fmtData(du.zerou)}, <b>${diasDesde(u.data, du.zerou)} dias</b> depois dessa compra${du.porAjuste ? ' (no acerto do inventário)' : ''}. Está sem estoque há ${diasDesde(duracao._zeradoDesde || du.zerou)} dias.`;
+  } else {
+    situacao = saldoEst == null ? '' : `<b style="color:var(--vermelho)">Zerado</b> (retiradas do app ainda não baixadas no Sienge).`;
+  }
+  return `<div class="card"><h2>Última entrada com nota fiscal</h2>
+    <p style="margin-top:0"><b>${fmtData(u.data)}</b> (há ${diasDesde(u.data)} dias) · ${nota(u)} · ${esc(u.fornecedor || '—')}<br>
+      Entrou <b>${fmtQ(u.quantidade)} ${esc(u.unidade || m.unidade)}</b>${unit ? ` · ${fmtR(unit)} cada` : ''} · total ${fmtR(u.valor)}</p>
+    <p>${situacao}</p>
+    ${compras.length > 1 || du.zerou ? `<div class="rolar" style="max-height:300px;overflow:auto"><table class="tabela"><thead><tr><th>Compra</th><th>Nota</th><th>Fornecedor</th><th class="n">Qtde</th><th>Quanto durou</th></tr></thead><tbody>
+      ${compras.map((x, k) => `<tr><td>${fmtData(x.data)}</td><td>${nota(x)}</td><td>${esc(x.fornecedor || '')}</td><td class="n">${fmtQ(x.quantidade)}</td><td>${durou(x, k)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    <p class="dica" style="margin-bottom:0">Compras = entradas tipo "Compra" no CC ${CENTRO_CUSTO} do Sienge (nota fiscal, recibo ou fatura). Antes de ${fmtData(BAIXA_INICIO)} as retiradas não eram lançadas no Sienge: para compras antigas, a data em que zerou é a do acerto do inventário, não a real.</p>
+  </div>`;
 }
 
 // Histórico de um colaborador (base da futura ficha de EPI).
