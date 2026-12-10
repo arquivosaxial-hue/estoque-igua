@@ -274,7 +274,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 //  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
 //  (o GitHub confere — workflow "Conferir versão").
 // ============================================================
-const APP_VERSION = 'v0.4.19';
+const APP_VERSION = 'v0.4.20';
 const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
 const FUSO = 'America/Sao_Paulo';
@@ -1535,7 +1535,9 @@ async function dadosEstoque() {
   let lido = S.materiais.map((m) => m.saldo_lido_em).filter(Boolean).sort().pop();
   try { const l = await api.ultimaLeituraSienge(); if (l?.quando) lido = l.quando; } catch { /* fica a data dos materiais */ }
   const ordem = (a, b) => String(a.categoria || '').localeCompare(String(b.categoria || '')) || String(a.descricao || '').localeCompare(String(b.descricao || ''));
-  const mats = S.materiais.filter((m) => m.ativo && m.almoxarifado).map((m) => ({ ...m, pend: saldoPendente?.[m.id] || 0, est: saldoEstimado(m) }));
+  let compras = {};
+  try { compras = await api.ultimasCompras(); } catch { /* sem a última compra */ }
+  const mats = S.materiais.filter((m) => m.ativo && m.almoxarifado).map((m) => ({ ...m, pend: saldoPendente?.[m.id] || 0, est: saldoEstimado(m), uc: compras[m.id] || null }));
   const com = mats.filter((m) => Number(m.saldo_sienge || 0) > 0 || m.pend > 0).sort(ordem);
   const sem = mats.filter((m) => !com.includes(m)).sort(ordem);
   return { lido, com, sem, gerado: new Date().toISOString(), dia: new Date().toLocaleDateString('sv-SE') };
@@ -1559,7 +1561,7 @@ async function pdfEstoque({ lido, com, sem, gerado, dia }, comSem) {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const M = 10, W = 210 - 2 * M;
-  const larg = [16, 72, 11, 18, 18, 18, 18, 19];   // somam 190
+  const larg = [15, 62, 10, 17, 17, 17, 18, 17, 17];   // somam 190
   const cols = larg.length;
   const subtit = `Contrato Iguá · CC ${CENTRO_CUSTO} · Sienge lido em ${lido ? fmtDataHora(lido) : '-'} · gerado em ${fmtDataHora(gerado)}`;
   const q = (v) => (v == null ? '—' : fmtQ(v));
@@ -1578,6 +1580,8 @@ async function pdfEstoque({ lido, com, sem, gerado, dia }, comSem) {
         { content: q(m.saldo_sienge ?? 0), styles: { halign: 'center' } },
         { content: m.pend ? q(m.pend) : '', styles: { halign: 'center' } },
         { content: q(m.est ?? 0), styles: { halign: 'center', fontStyle: 'bold' } },
+        { content: m.uc ? `${fmtData(m.uc.data)}
+há ${diasDesde(m.uc.data)} d` : '—', styles: { halign: 'center', fontSize: 6.5 } },
         '', '',
       ]);
     });
@@ -1596,7 +1600,7 @@ async function pdfEstoque({ lido, com, sem, gerado, dia }, comSem) {
     columnStyles: Object.fromEntries(larg.map((w, k) => [k, { cellWidth: w }])),
     head: [
       [{ content: '', colSpan: 2, styles: { minCellHeight: 16 }, logo: true }, { content: '', colSpan: cols - 2, titulo: true }],
-      ['CÓDIGO', 'MATERIAL', 'UN', 'SALDO SIENGE', 'RETIRADO S/ BAIXA', 'SALDO ESTIMADO', 'CONTADO', 'OBS.'],
+      ['CÓDIGO', 'MATERIAL', 'UN', 'SALDO SIENGE', 'RETIRADO S/ BAIXA', 'SALDO ESTIMADO', 'ÚLTIMA COMPRA', 'CONTADO', 'OBS.'],
     ],
     body,
     foot: [[{ content: `${com.length} materiais com saldo${comSem ? ` · ${sem.length} sem saldo` : ''}          CONFERIDO POR: ______________________________          DATA: ____/____/______`, colSpan: cols, styles: { minCellHeight: 10 } }]],
@@ -1627,8 +1631,9 @@ async function pdfEstoque({ lido, com, sem, gerado, dia }, comSem) {
 function planilhaEstoque({ lido, com, sem, gerado, dia }) {
   {
     const num = (v) => (v == null ? '' : Math.round(Number(v) * 1000) / 1000);
-    const cab = ['Código Sienge', 'Material', 'Unid.', 'Categoria', 'Saldo Sienge', 'Retirado s/ baixa', 'Saldo estimado', 'Mínimo', 'Contado', 'Diferença', 'Observação'];
-    const linha = (m) => [m.codigo_sienge ?? '', m.descricao, m.unidade, m.categoria, num(m.saldo_sienge ?? 0), num(m.pend), num(m.est ?? 0), num(m.estoque_minimo) || '', '', '', ''];
+    const cab = ['Código Sienge', 'Material', 'Unid.', 'Categoria', 'Saldo Sienge', 'Retirado s/ baixa', 'Saldo estimado', 'Mínimo', 'Contado', 'Diferença', 'Observação', 'Última compra', 'Dias desde a compra', 'Nota da compra', 'Fornecedor'];
+    const linha = (m) => [m.codigo_sienge ?? '', m.descricao, m.unidade, m.categoria, num(m.saldo_sienge ?? 0), num(m.pend), num(m.est ?? 0), num(m.estoque_minimo) || '', '', '', '',
+      m.uc ? fmtData(m.uc.data) : '', m.uc ? diasDesde(m.uc.data) : '', m.uc ? [m.uc.documento, m.uc.numero].filter(Boolean).join(' ') : '', m.uc?.fornecedor || ''];
     const titulo = [`Estoque Iguá · CC ${CENTRO_CUSTO} · saldo do Sienge lido em ${lido ? fmtDataHora(lido) : '—'} · gerado em ${fmtDataHora(gerado)} por ${S.perfil.nome}`];
     if (window.XLSX) {
       const aba = (rows) => {
@@ -1636,8 +1641,8 @@ function planilhaEstoque({ lido, com, sem, gerado, dia }) {
         const ws = XLSX.utils.aoa_to_sheet(dados);
         // Diferença = Contado − Saldo estimado (só quando o contado for preenchido)
         rows.forEach((_, k) => { const r = k + 4; ws[`J${r}`] = { t: 'n', f: `IF(I${r}="","",I${r}-G${r})` }; });
-        ws['!cols'] = [10, 46, 7, 14, 12, 14, 13, 9, 10, 11, 30].map((wch) => ({ wch }));
-        ws['!autofilter'] = { ref: `A3:K${rows.length + 3}` };
+        ws['!cols'] = [10, 46, 7, 14, 12, 14, 13, 9, 10, 11, 30, 13, 10, 16, 30].map((wch) => ({ wch }));
+        ws['!autofilter'] = { ref: `A3:O${rows.length + 3}` };
         return ws;
       };
       const wb = XLSX.utils.book_new();
