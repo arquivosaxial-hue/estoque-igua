@@ -274,7 +274,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 //  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
 //  (o GitHub confere — workflow "Conferir versão").
 // ============================================================
-const APP_VERSION = 'v0.4.16';
+const APP_VERSION = 'v0.4.17';
 const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
 const FUSO = 'America/Sao_Paulo';
@@ -463,6 +463,22 @@ const SB = {
     return data;
   },
   async baixaDesde() { const { data, error } = await this.db.rpc('sienge_baixa_desde'); if (error) throw error; return data; },
+  // Rotina do Sienge na nuvem (sql/11): histórico (só admin vê) e "Rodar agora".
+  async execucoesRotina(n = 30) {
+    const { data, error } = await this.db.from('rotina_execucoes').select('*').order('quando', { ascending: false }).limit(n);
+    if (error) throw error;
+    return data;
+  },
+  async rodarRotina(simular = false) {
+    const { data, error } = await this.db.functions.invoke('rotina-sienge', { body: { simular } });
+    if (error) {
+      let msg = error.message, corpo = null;
+      try { corpo = await error.context.json(); msg = corpo.erro || corpo.resumo || msg; } catch { /* sem corpo */ }
+      if (corpo?.log) return corpo;   // rodou, mas alguma etapa falhou: devolve o registro
+      throw new Error(msg);
+    }
+    return data;
+  },
   async ultimaLeituraSienge() {
     const { data, error } = await this.db.from('sienge_leituras').select('*').order('quando', { ascending: false }).limit(1);
     if (error) throw error;
@@ -627,6 +643,8 @@ const Demo = {
   },
   async ultimaLeituraSienge() { return { quando: new Date().toISOString() }; },
   async baixaDesde() { return null; },
+  async execucoesRotina() { return [{ id: 1, quando: new Date().toISOString(), origem: 'agendamento', simulacao: false, ok: true, resumo: 'baixa: 0 ok, 0 com problema · leitura: 0 saldos', log: 'Modo demonstração.' }]; },
+  async rodarRotina() { return { ok: true, resumo: 'demonstração', log: ['Modo demonstração: nada foi feito.'] }; },
   // Inventário no modo demonstração.
   _eu() { return this.d.usuarios.find((u) => u.id === this.d.sessao); },
   _inv(id) { this.d.inventarios = this.d.inventarios || []; this.d.invItens = this.d.invItens || []; return this.d.inventarios.find((i) => i.id === id); },
@@ -1216,7 +1234,59 @@ async function buscarRetiradas() {
     S.listaRet = await api.retiradas({ de: S.filtroRet.de, ate: S.filtroRet.ate });
     if (!ehLiberador()) { try { S.baixaDesde = await api.baixaDesde(); } catch { S.baixaDesde = null; } }
     listarRetiradas();
+    if (ehAdmin()) mostrarUltimaRotina();
   } catch (e) { $('#res-ret').innerHTML = `<div class="alerta vermelho">${esc(traduzErro(e))}</div>`; }
+}
+
+// ------------------------------------------------------------
+//  ROTINA DO SIENGE NA NUVEM (admin): última rodada, histórico, rodar agora
+// ------------------------------------------------------------
+// Roda às 7h, 12h e 17h: a maior espera normal é 17h → 7h (14 h).
+const ROTINA_ATRASO_H = 15;
+async function mostrarUltimaRotina() {
+  try {
+    const [u] = await api.execucoesRotina(1);
+    const el = $('#rot-ultima');
+    if (!el) return;
+    if (!u) { el.innerHTML = 'A rotina ainda não rodou.'; return; }
+    const atrasada = Date.now() - Date.parse(u.quando) > ROTINA_ATRASO_H * 36e5;
+    el.innerHTML = `Última rodada: <b>${esc(fmtDataHora(u.quando))}</b>${u.ok ? '' : ' <b style="color:var(--vermelho)">com erro</b>'}.`
+      + (atrasada ? ' <b style="color:var(--vermelho)">A rotina não roda há mais de ' + ROTINA_ATRASO_H + ' h.</b>' : '');
+  } catch { /* sem a tabela ainda */ }
+}
+async function verRotina() {
+  abrirModal(`<h2>Rotina do Sienge</h2>
+    <p class="dica" style="margin-top:0">Roda sozinha na nuvem às <b>7h, 12h e 17h</b>, mesmo com o computador desligado: lança no Sienge a baixa das retiradas pendentes (e tenta de novo as que deram erro) e depois traz o saldo do Sienge para o app.</p>
+    <div id="rot-lista" class="rolar" style="max-height:52vh"><div class="giro"></div></div>
+    <div class="linha-btns" style="margin-top:12px">
+      <button class="btn sec" onclick="fecharModal()">Fechar</button>
+      <button class="btn" id="rot-rodar" onclick="rodarRotinaAgora()">${ico('nuvem')} Rodar agora</button>
+    </div>`);
+  listarRotina();
+}
+async function listarRotina() {
+  const box = $('#rot-lista');
+  if (!box) return;
+  try {
+    const l = await api.execucoesRotina(30);
+    box.innerHTML = l.length ? l.map((x) => `<details style="border-bottom:1px solid var(--borda,#e3e7ea);padding:8px 2px">
+      <summary style="cursor:pointer"><span class="selo ${x.ok ? 'lancada' : 'erro'}">${x.ok ? 'ok' : 'erro'}</span>
+        <b>${esc(fmtDataHora(x.quando))}</b> · ${esc(x.origem)}${x.simulacao ? ' · <i>simulação</i>' : ''}<br><small>${esc(x.resumo)}</small></summary>
+      <pre style="white-space:pre-wrap;font-size:12px;margin:8px 0 0;background:#f6f8f9;padding:8px;border-radius:8px">${esc(x.log)}</pre></details>`).join('')
+      : '<div class="vazio">A rotina ainda não rodou.</div>';
+  } catch (e) { box.innerHTML = `<div class="alerta vermelho">${esc(traduzErro(e))}</div>`; }
+}
+async function rodarRotinaAgora() {
+  if (!confirm('Rodar a rotina agora? Ela lança no Sienge a baixa das retiradas pendentes e atualiza o saldo do app.')) return;
+  const b = $('#rot-rodar'); b.disabled = true; b.textContent = 'Rodando… (até 1 min)';
+  try {
+    const r = await api.rodarRotina(false);
+    toast(r.ok ? `Rotina ok: ${r.resumo}` : `Rotina com erro: ${r.resumo}`, 6000, r.ok ? 'ok' : 'erro');
+  } catch (e) { toast(traduzErro(e), 6000, 'erro'); }
+  b.disabled = false; b.innerHTML = `${ico('nuvem')} Rodar agora`;
+  listarRotina();
+  saldoPendente = null;
+  if ($('#res-ret')) buscarRetiradas();
 }
 function filtrarRet() {
   const q = semAcento(S.filtroRet.busca);
@@ -1234,7 +1304,8 @@ function listarRetiradas() {
       <div class="kpi ambar"><small>Baixa pendente no Sienge</small><b>${pend}</b></div>
       ${err ? `<div class="kpi"><small>Erro na baixa</small><b style="color:var(--vermelho)">${err}</b></div>` : ''}
     </div>
-    ${ehLiberador() ? '' : `<p class="dica" style="margin:-4px 0 12px">${S.baixaDesde ? `Baixa automática no Sienge <b>ligada</b> para retiradas desde ${fmtData(S.baixaDesde)} (REQ "EI" + nº da retirada).` : 'Baixa automática no Sienge <b>desligada</b>: as retiradas ficam como "Baixa pendente" até ela ser ligada.'}</p>`}
+    ${ehLiberador() ? '' : `<p class="dica" style="margin:-4px 0 12px">${S.baixaDesde ? `Baixa automática no Sienge <b>ligada</b> para retiradas desde ${fmtData(S.baixaDesde)} (REQ "EI" + nº da retirada), às 7h, 12h e 17h.` : 'Baixa automática no Sienge <b>desligada</b>: as retiradas ficam como "Baixa pendente" até ela ser ligada.'}
+      ${ehAdmin() ? `<span id="rot-ultima"></span> <button class="link" onclick="verRotina()">Histórico da rotina</button>` : ''}</p>`}
     <div class="lista">${lista.length ? lista.map((r) => `<button class="linha" onclick="verRetirada('${r.id}')" style="${r.cancelada_em ? 'opacity:.55' : ''}">
       <span class="avatar">${esc(iniciais(r.colaborador_nome))}</span>
       <span class="meio"><b>nº ${r.numero} · ${esc(r.colaborador_nome)}</b><small>${r.itens.map((i) => `${fmtQ(i.quantidade)} ${esc(i.unidade)} ${esc(i.descricao)}`).join(' · ')}</small></span>
