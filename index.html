@@ -274,7 +274,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 //  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
 //  (o GitHub confere — workflow "Conferir versão").
 // ============================================================
-const APP_VERSION = 'v0.4.17';
+const APP_VERSION = 'v0.4.18';
 const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
 const FUSO = 'America/Sao_Paulo';
@@ -1722,6 +1722,8 @@ async function telaPainel() {
   } catch (e) { $('#painel').innerHTML = `<div class="alerta vermelho">${esc(traduzErro(e))}</div>`; }
 }
 function desenharPainel(rets, dias) {
+  S.painel.rets = rets; S.painel.diasDados = dias;   // para redesenhar ao trocar Quantidade/Valor
+  const porValor = S.painel.ordemMat === 'v';
   const valor = (i) => Number(i.quantidade) * Number(matPorId(i.material_id)?.custo_medio || 0);
   const itens = rets.flatMap((r) => r.itens.map((i) => ({ ...i, r })));
   const vTotal = itens.reduce((s, i) => s + valor(i), 0);
@@ -1731,7 +1733,8 @@ function desenharPainel(rets, dias) {
   // por material
   const pm = {};
   itens.forEach((i) => { const k = i.material_id; pm[k] = pm[k] || { d: i.descricao, u: i.unidade, q: 0, v: 0, n: 0 }; pm[k].q += Number(i.quantidade); pm[k].v += valor(i); pm[k].n++; });
-  const topMat = Object.entries(pm).sort((a, b) => b[1].v - a[1].v || b[1].q - a[1].q).slice(0, 12);
+  // Quantidade (padrão): mais unidades retiradas; Valor: mais R$ (custo médio do Sienge)
+  const topMat = Object.entries(pm).sort((a, b) => (porValor ? b[1].v - a[1].v || b[1].q - a[1].q : b[1].q - a[1].q || b[1].v - a[1].v)).slice(0, 12);
   // por colaborador e por função
   const pc = {}, pf = {};
   rets.forEach((r) => {
@@ -1742,7 +1745,10 @@ function desenharPainel(rets, dias) {
     const f = r.colaborador_funcao || '—';
     pf[f] = pf[f] || { n: 0, v: 0, p: new Set() }; pf[f].n++; pf[f].v += v; pf[f].p.add(k);
   });
-  const topCol = Object.entries(pc).sort((a, b) => b[1].v - a[1].v).slice(0, 12);
+  // Retiradas (padrão): quantas vezes retirou; Valor: mais R$
+  const colPorValor = S.painel.ordemCol === 'v';
+  const topCol = Object.entries(pc).sort((a, b) => (colPorValor ? b[1].v - a[1].v || b[1].n - a[1].n : b[1].n - a[1].n || b[1].v - a[1].v)).slice(0, 12);
+  const medidaCol = (x) => (colPorValor ? x.v : x.n);
   const funcoes = Object.entries(pf).map(([f, x]) => [f, { ...x, media: x.v / x.p.size }]).sort((a, b) => b[1].media - a[1].media);
   // por mês
   const pmes = {};
@@ -1752,7 +1758,8 @@ function desenharPainel(rets, dias) {
   // abaixo do mínimo
   const abaixo = S.materiais.filter((m) => m.ativo && m.almoxarifado && Number(m.estoque_minimo) > 0 && saldoEstimado(m) != null && saldoEstimado(m) <= Number(m.estoque_minimo));
   const barras = (lista, maxV, rot) => lista.map(([, x]) => rot(x, maxV)).join('');
-  const maxM = topMat[0]?.[1].v || topMat[0]?.[1].q || 1, maxC = topCol[0]?.[1].v || 1;
+  const medida = (x) => (porValor ? x.v : x.q);
+  const maxM = (topMat[0] && medida(topMat[0][1])) || 1, maxC = (topCol[0] && medidaCol(topCol[0][1])) || 1;
   $('#painel').innerHTML = `<div class="kpis">
       <div class="kpi"><small>Retiradas</small><b>${rets.length}</b></div>
       <div class="kpi"><small>Valor estimado retirado</small><b>${fmtR(vTotal)}</b></div>
@@ -1763,8 +1770,12 @@ function desenharPainel(rets, dias) {
     </div>
     <div class="card"><h2>Valor retirado por mês</h2>${meses.length ? `<div class="colunas">${meses.map((k) => `<div><b>${fmtR(pmes[k])}</b><i style="height:${(pmes[k] / maxMes) * 120}px"></i>${k.slice(5)}/${k.slice(2, 4)}</div>`).join('')}</div>` : '<p class="dica">Sem dados.</p>'}</div>
     <div class="grade2">
-      <div class="card"><h2>Materiais mais retirados</h2><div class="barras">${barras(topMat, maxM, (x) => `<div class="barra" title="${esc(x.d)}"><span class="nome">${esc(x.d)}</span><span class="trilho"><i style="width:${((x.v || x.q) / maxM) * 100}%"></i></span><span class="v">${fmtQ(x.q)} ${esc(x.u)}${x.v ? ' · ' + fmtR(x.v) : ''}</span></div>`) || '<p class="dica">Sem dados.</p>'}</div></div>
-      <div class="card"><h2>Colaboradores que mais retiram</h2><div class="barras">${topCol.map(([id, x]) => `<div class="barra" ${id.startsWith('nome:') ? 'title="não cadastrado"' : `style="cursor:pointer" onclick="ir('colaborador',{id:'${id}'})"`}><span class="nome">${esc(x.nome)}</span><span class="trilho"><i style="width:${(x.v / maxC) * 100}%"></i></span><span class="v">${x.n} ret. · ${fmtR(x.v)}</span></div>`).join('') || '<p class="dica">Sem dados.</p>'}</div></div>
+      <div class="card"><h2 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">Materiais mais retirados
+        <span class="abas" style="margin:0 0 0 auto">${[['q', 'Quantidade'], ['v', 'Valor']].map(([k, n]) => `<button class="${(porValor ? 'v' : 'q') === k ? 'on' : ''}" onclick="S.painel.ordemMat='${k}';desenharPainel(S.painel.rets,S.painel.diasDados)">${n}</button>`).join('')}</span></h2>
+        <div class="barras">${barras(topMat, maxM, (x) => `<div class="barra" title="${esc(x.d)}"><span class="nome">${esc(x.d)}</span><span class="trilho"><i style="width:${(medida(x) / maxM) * 100}%"></i></span><span class="v">${fmtQ(x.q)} ${esc(x.u)}${x.v ? ' · ' + fmtR(x.v) : ''}</span></div>`) || '<p class="dica">Sem dados.</p>'}</div></div>
+      <div class="card"><h2 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">Colaboradores que mais retiram
+        <span class="abas" style="margin:0 0 0 auto">${[['n', 'Retiradas'], ['v', 'Valor']].map(([k, n]) => `<button class="${(colPorValor ? 'v' : 'n') === k ? 'on' : ''}" onclick="S.painel.ordemCol='${k}';desenharPainel(S.painel.rets,S.painel.diasDados)">${n}</button>`).join('')}</span></h2>
+        <div class="barras">${topCol.map(([id, x]) => `<div class="barra" ${id.startsWith('nome:') ? 'title="não cadastrado"' : `style="cursor:pointer" onclick="ir('colaborador',{id:'${id}'})"`}><span class="nome">${esc(x.nome)}</span><span class="trilho"><i style="width:${(medidaCol(x) / maxC) * 100}%"></i></span><span class="v">${x.n} ret. · ${fmtR(x.v)}</span></div>`).join('') || '<p class="dica">Sem dados.</p>'}</div></div>
     </div>
     <div class="grade2">
       <div class="card"><h2>Média por função</h2><table class="tabela"><thead><tr><th>Função</th><th class="n">Pessoas</th><th class="n">Retiradas</th><th class="n">Média/pessoa</th></tr></thead><tbody>
