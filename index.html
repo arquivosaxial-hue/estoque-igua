@@ -123,6 +123,9 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 .selo.erro{background:var(--vermelho-bg);color:#8a1f1f}
 .selo.nao_lancar,.selo.cinza{background:#eef0f2;color:#4a5560}
 .selo.emprestimo{background:#e8f2fa;color:#155F8F}
+.saldo-sel{flex:none;font-size:12px;font-weight:700;padding:4px 8px;border-radius:999px;white-space:nowrap;margin-left:6px}
+.saldo-sel.tem{background:var(--verde-bg);color:#1d6b3d}
+.saldo-sel.zero{background:var(--vermelho-bg);color:#8a1f1f}
 .selo.emp-aberto{background:#fdf1e3;color:#8a4a0b}
 .selo.EPI{background:var(--azul-bg);color:#155F8F}
 .selo.Ferramenta{background:#efe9fb;color:#5b3fa0}
@@ -276,7 +279,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 //  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
 //  (o GitHub confere — workflow "Conferir versão").
 // ============================================================
-const APP_VERSION = 'v0.4.22';
+const APP_VERSION = 'v0.4.23';
 const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
 const FUSO = 'America/Sao_Paulo';
@@ -1219,8 +1222,16 @@ function listarMateriaisRet() {
   const lista = S.materiais.filter((m) => m.ativo && m.almoxarifado && (casaBusca(m.descricao, q) || String(m.codigo_sienge || '').startsWith(q)))
     .sort((a, b) => (Number(b.saldo_sienge) > 0) - (Number(a.saldo_sienge) > 0)).slice(0, 40);
   box.hidden = false;
-  box.innerHTML = lista.length ? lista.map((m) => { const s = saldoEstimado(m); return `<button onclick="addItem('${m.id}')"><span class="meio"><b>${esc(m.descricao)}</b><br>
-    <small>Cód. ${esc(m.codigo_sienge ?? '—')} · ${esc(m.unidade)} · <span class="selo ${esc(m.categoria)}">${esc(m.categoria)}</span>${s != null ? ` · saldo est. ${fmtQ(s)}` : ''}</small></span>${ico('mais')}</button>`; }).join('')
+  // selo de saldo ao lado do item: evita escolher um código parecido que está zerado.
+  // Liberador não vê quantidade, só se tem ou não tem saldo.
+  const seloSaldo = (m) => {
+    const s = saldoEstimado(m);
+    const tem = s != null ? s > 0 : Number(m.saldo_sienge) > 0;
+    const txt = s != null ? (tem ? `${fmtQ(s)} ${esc(m.unidade)}` : 'sem saldo') : (tem ? 'tem saldo' : 'sem saldo');
+    return `<span class="saldo-sel ${tem ? 'tem' : 'zero'}">${txt}</span>`;
+  };
+  box.innerHTML = lista.length ? lista.map((m) => `<button onclick="addItem('${m.id}')"${Number(m.saldo_sienge) > 0 ? '' : ' style="opacity:.75"'}><span class="meio"><b>${esc(m.descricao)}</b><br>
+    <small>Cód. ${esc(m.codigo_sienge ?? '—')} · ${esc(m.unidade)} · <span class="selo ${esc(m.categoria)}">${esc(m.categoria)}</span></small></span>${seloSaldo(m)}${ico('mais')}</button>`).join('')
     : `<div class="vazio">Nenhum material encontrado.</div>`;
 }
 function addItem(id) {
