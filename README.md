@@ -94,3 +94,12 @@ Trocar `APP_VERSION` no `index.html` **e** `VERSION` no `sw.js` pelo mesmo núme
    ✅ Inventário pelo app: contagem às cegas e conferência com o saldo do Sienge (v0.3.0).
 3. Baixa automática no Sienge (`POST /stock-movements`, tipo 9/REQ): rotina pronta e testada em simulação (07/12/2026), **desligada** até o saldo do CC 39 ser acertado com o inventário.
 4. Ficha de EPI por colaborador, empréstimo de ferramentas, inventário rotativo.
+
+## Empréstimo de material (desde v0.4.21 / sql/13)
+
+- Em **Nova retirada**, escolha **Empréstimo (vai devolver)**. Mesmo fluxo: colaborador, materiais, rubrica e foto. Qualquer usuário pode registrar, inclusive liberadores.
+- O empréstimo **não dá baixa no Sienge** (`sienge_status = 'emprestimo'`) e fica **pendente de devolução**, sem prazo.
+- Tela **Empréstimos** (botão na tela inicial): o que falta devolver, há quantos dias, e um relatório PDF próprio. O empréstimo fica fora do PDF do Reg. 7.5.5 e do Painel.
+- **Registrar devolução**: só almoxarife ou admin, sem rubrica. Pode ser parcial; fica registrado quem recebeu e quando.
+- **Não vai voltar → virar retirada**: a parte não devolvida vira consumo e entra na baixa automática (REQ "EI" + nº), com a data do dia em que virou retirada.
+- O saldo estimado desconta o que está emprestado (o material não está na prateleira). A coluna "Emprestado" aparece em Estoque, e as exportações Excel/PDF mostram o emprestado na observação.
