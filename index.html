@@ -276,7 +276,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 //  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
 //  (o GitHub confere — workflow "Conferir versão").
 // ============================================================
-const APP_VERSION = 'v0.4.21';
+const APP_VERSION = 'v0.4.22';
 const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
 const FUSO = 'America/Sao_Paulo';
@@ -327,6 +327,15 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const novoId = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+// Busca por palavras, em qualquer ordem, ignorando "de", "com", "c/"…: "pá de bico" acha "Pá Bico Nº 4…"
+const PALAVRAS_VAZIAS = new Set(['de', 'da', 'do', 'das', 'dos', 'com', 'c', 'e', 'p', 'para', 'em']);
+function casaBusca(texto, q) {
+  const t = semAcento(texto);
+  if (!q) return true;
+  if (t.includes(q)) return true;
+  const ps = q.split(/[\s/.,;-]+/).filter((w) => w && !PALAVRAS_VAZIAS.has(w));
+  return ps.length > 0 && ps.every((w) => t.includes(w));
+}
 const normNome = (s) => semAcento(s).replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
 const normMatricula = (v) => { const s = String(v ?? '').trim(); const d = s.replace(/\D/g, ''); return d ? String(Number(d)) : s; };
 function iniciais(n) { return String(n || '?').trim().split(/\s+/).filter((p) => /^\p{L}/u.test(p) && p.length > 2).slice(0, 2).map((p) => p[0]).join('').toUpperCase() || '?'; }
@@ -1206,7 +1215,9 @@ function listarMateriaisRet() {
   const q = semAcento($('#busca-mat').value);
   const box = $('#res-mat');
   if (!q) { box.hidden = true; return; }
-  const lista = S.materiais.filter((m) => m.ativo && m.almoxarifado && (semAcento(m.descricao).includes(q) || String(m.codigo_sienge || '').startsWith(q))).slice(0, 40);
+  // quem tem saldo no Sienge aparece primeiro (evita escolher um código parecido sem estoque)
+  const lista = S.materiais.filter((m) => m.ativo && m.almoxarifado && (casaBusca(m.descricao, q) || String(m.codigo_sienge || '').startsWith(q)))
+    .sort((a, b) => (Number(b.saldo_sienge) > 0) - (Number(a.saldo_sienge) > 0)).slice(0, 40);
   box.hidden = false;
   box.innerHTML = lista.length ? lista.map((m) => { const s = saldoEstimado(m); return `<button onclick="addItem('${m.id}')"><span class="meio"><b>${esc(m.descricao)}</b><br>
     <small>Cód. ${esc(m.codigo_sienge ?? '—')} · ${esc(m.unidade)} · <span class="selo ${esc(m.categoria)}">${esc(m.categoria)}</span>${s != null ? ` · saldo est. ${fmtQ(s)}` : ''}</small></span>${ico('mais')}</button>`; }).join('')
@@ -1715,7 +1726,7 @@ async function telaEstoque() {
 function listarEstoque() {
   const q = semAcento($('#e-busca').value), cat = $('#e-cat').value, fl = $('#e-filtro').value;
   const lista = S.materiais.filter((m) => m.ativo && m.almoxarifado && (!cat || m.categoria === cat)
-    && (!q || semAcento(m.descricao).includes(q) || String(m.codigo_sienge || '').startsWith(q))).map((m) => ({ m, s: saldoEstimado(m) }))
+    && (!q || casaBusca(m.descricao, q) || String(m.codigo_sienge || '').startsWith(q))).map((m) => ({ m, s: saldoEstimado(m) }))
     .filter(({ m, s }) => (fl === 'min' ? s != null && s <= Number(m.estoque_minimo) && Number(m.estoque_minimo) > 0 : fl === 'saldo' ? s > 0 : fl === 'zero' ? s != null && s <= 0 : true));
   $('#res-est').innerHTML = lista.length ? `<table class="tabela"><thead><tr><th>Material</th><th>Cód.</th><th>Categoria</th><th class="n">Sienge</th><th class="n">Retirado s/ baixa</th><th class="n">Emprestado</th><th class="n">Estimado</th><th class="n">Mínimo</th><th>Última compra</th></tr></thead><tbody>
     ${lista.map(({ m, s }) => `<tr class="clica" onclick="ir('material',{id:'${m.id}'})"><td>${esc(m.descricao)}</td><td>${esc(m.codigo_sienge ?? '')}</td><td><span class="selo ${esc(m.categoria)}">${esc(m.categoria)}</span></td>
@@ -2219,7 +2230,7 @@ function telaMateriais() {
 }
 function listarMateriaisAdm() {
   const q = semAcento($('#m-busca').value), cat = $('#m-cat').value;
-  const l = S.materiais.filter((m) => (!cat || m.categoria === cat) && (!q || semAcento(m.descricao).includes(q) || String(m.codigo_sienge || '').startsWith(q)));
+  const l = S.materiais.filter((m) => (!cat || m.categoria === cat) && (!q || casaBusca(m.descricao, q) || String(m.codigo_sienge || '').startsWith(q)));
   $('#res-mats').innerHTML = `<table class="tabela"><thead><tr><th>Cód.</th><th>Material</th><th>Un.</th><th>Categoria</th><th class="n">Mínimo</th><th class="n">Saldo Sienge</th></tr></thead><tbody>
     ${l.map((m) => `<tr class="clica" onclick="editarMaterial('${m.id}')" style="${m.ativo ? '' : 'opacity:.5'}"><td>${esc(m.codigo_sienge ?? '')}</td><td>${esc(m.descricao)}</td><td>${esc(m.unidade)}</td>
       <td><span class="selo ${esc(m.categoria)}">${esc(m.categoria)}</span></td><td class="n">${Number(m.estoque_minimo) ? fmtQ(m.estoque_minimo) : '—'}</td><td class="n">${m.saldo_sienge == null ? '—' : fmtQ(m.saldo_sienge)}</td></tr>`).join('')}</tbody></table>`;
@@ -2379,7 +2390,7 @@ function progressoContagem() {
 }
 function listarContagem() {
   const q = semAcento($('#ct-busca').value), cat = $('#ct-cat').value, sit = $('#ct-sit').value, aberto = S.inv.status === 'aberto', pend = lerPend();
-  const l = S.inv.itens.filter((x) => (!cat || x.categoria === cat) && (!q || semAcento(x.descricao).includes(q) || String(x.codigo_sienge || '').startsWith(q))
+  const l = S.inv.itens.filter((x) => (!cat || x.categoria === cat) && (!q || casaBusca(x.descricao, q) || String(x.codigo_sienge || '').startsWith(q))
     && (sit === 'falta' ? x.quantidade == null && !pend[x.id] : sit === 'ok' ? x.quantidade != null || pend[x.id] : true));
   let cat0 = null;
   $('#ct-lista').innerHTML = l.map((x) => {
