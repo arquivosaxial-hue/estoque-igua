@@ -279,7 +279,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 //  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
 //  (o GitHub confere — workflow "Conferir versão").
 // ============================================================
-const APP_VERSION = 'v0.4.24';
+const APP_VERSION = 'v0.4.25';
 const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
 const FUSO = 'America/Sao_Paulo';
@@ -632,7 +632,10 @@ const Demo = {
       : p.colaborador_avulso?.nome ? { id: null, nome: p.colaborador_avulso.nome.toUpperCase(), matricula: '', funcao: p.colaborador_avulso.funcao || '', avulso: true } : null;
     if (!c) throw new Error('Colaborador não encontrado no efetivo.');
     if (!p.itens?.length) throw new Error('Inclua pelo menos um material.');
-    const itens = p.itens.map((i, k) => { const m = this.d.materiais.find((x) => x.id === i.material_id); return { id: novoId(), material_id: m.id, codigo_sienge: m.codigo_sienge, descricao: m.descricao, unidade: m.unidade, quantidade: Number(i.quantidade), ordem: k + 1 }; });
+    if (p.itens.some((i) => i.avulso) && !p.emprestimo) throw new Error('Material não cadastrado só pode entrar em empréstimo.');
+    const itens = p.itens.map((i, k) => {
+      if (i.avulso) return { id: novoId(), material_id: null, codigo_sienge: null, descricao: i.avulso.descricao.toUpperCase(), unidade: i.avulso.unidade || 'un', quantidade: Number(i.quantidade), ordem: k + 1, material_avulso: true };
+      const m = this.d.materiais.find((x) => x.id === i.material_id); return { id: novoId(), material_id: m.id, codigo_sienge: m.codigo_sienge, descricao: m.descricao, unidade: m.unidade, quantidade: Number(i.quantidade), ordem: k + 1 }; });
     const r = { id: p.id, numero: ++this.d.seq, colaborador_id: c.id, colaborador_nome: c.nome, colaborador_matricula: c.matricula || '', colaborador_funcao: c.funcao, colaborador_avulso: !!c.avulso,
       almoxarife_id: eu.id, almoxarife_nome: eu.nome, rubrica_path: p.rubrica_path, rubrica_almox_path: eu.rubrica_path, foto_path: p.foto_path || null, foto_motivo: p.foto_path ? null : (p.foto_motivo || null), observacao: p.observacao || '',
       sienge_status: p.emprestimo ? 'emprestimo' : 'pendente', sienge_movimento: null, sienge_data: null, sienge_responsavel: null, sienge_erro: null, cancelada_em: null, cancelada_motivo: null,
@@ -1064,6 +1067,8 @@ async function avisoEmprestimos() {
     if (sub) sub.innerHTML = l.length ? `<b style="color:#8a4a0b">${l.length} pendente(s) de devolução</b>` : 'Material que sai e volta · nada pendente';
     if (al && l.length) al.innerHTML = `<div class="alerta" style="background:#fdf1e3;color:#6b3a08">${ico('lista')}<div><b>${l.length} empréstimo(s) pendente(s) de devolução</b>${ehLiberador() ? ' (que você liberou)' : ''}.
       <button class="link" onclick="ir('emprestimos')">Ver empréstimos</button></div></div>`;
+    const semCad = ehAdmin() ? l.flatMap((r) => r.itens.filter((i) => i.material_avulso && faltaDevolver(i) > 1e-9).map((i) => `${fmtQ(faltaDevolver(i))} ${i.unidade} ${i.descricao} (nº ${r.numero})`)) : [];
+    if (al && semCad.length) al.innerHTML += `<div class="alerta" style="background:#fff1d6;color:#6b4b00">${ico('lista')}<div><b>Emprestado sem cadastro no estoque:</b> ${esc(semCad.join(' · '))}. Se precisar, cadastre no Sienge.</div></div>`;
   } catch { /* sem o sql/13 ainda */ }
 }
 
@@ -1143,7 +1148,7 @@ async function carregarPendentes() {
   if (S.offline) { const c = Offline.ler(); aplicarPendentes(c?.pend?.m || {}, c?.pend?.e || {}); return saldoPendente; }
   const r = await api.retiradas({ pendentes: true });
   const m = {}, e = {};
-  const somar = (alvo, id, q) => { if (q > 1e-9) alvo[id] = (alvo[id] || 0) + q; };
+  const somar = (alvo, id, q) => { if (id && q > 1e-9) alvo[id] = (alvo[id] || 0) + q; };
   r.forEach((x) => x.itens.forEach((i) => somar(x.emprestimo && !x.convertida_em ? e : m, i.material_id, Number(i.quantidade) - Number(i.devolvido || 0))));
   Offline.guardar({ pend: { m, e } });
   return aplicarPendentes(m, e);
@@ -1151,7 +1156,7 @@ async function carregarPendentes() {
 // Junta o que está no servidor com as retiradas guardadas no aparelho (fila).
 function aplicarPendentes(srvM, srvE) {
   const m = { ...srvM }, e = { ...srvE };
-  const somar = (alvo, id, q) => { if (q > 1e-9) alvo[id] = (alvo[id] || 0) + q; };
+  const somar = (alvo, id, q) => { if (id && q > 1e-9) alvo[id] = (alvo[id] || 0) + q; };
   Fila.ler().forEach((f) => f.p.itens.forEach((i) => somar(f.p.emprestimo ? e : m, i.material_id, Number(i.quantidade))));
   saldoPendente = m; saldoEmprestado = e;
   return m;
@@ -1167,7 +1172,7 @@ function paraConsumo(r) {
   if (r.cancelada_em) return null;
   if (!r.emprestimo) return r;
   if (!r.convertida_em) return null;
-  const itens = r.itens.map((i) => ({ ...i, quantidade: Number(i.quantidade) - Number(i.devolvido || 0) })).filter((i) => i.quantidade > 1e-9);
+  const itens = r.itens.filter((i) => !i.material_avulso).map((i) => ({ ...i, quantidade: Number(i.quantidade) - Number(i.devolvido || 0) })).filter((i) => i.quantidade > 1e-9);
   return itens.length ? { ...r, itens } : null;
 }
 const empAberto = (r) => r.emprestimo && !r.cancelada_em && !r.devolvida_em && !r.convertida_em;
@@ -1208,6 +1213,7 @@ function telaRetirada(params = {}) {
         <h2>${ico('caixa')} Materiais</h2>
         <input type="search" id="busca-mat" placeholder="Buscar material ou código Sienge" autocomplete="off" oninput="listarMateriaisRet()" onfocus="listarMateriaisRet()">
         <div id="res-mat" class="resultados" hidden></div>
+        ${r.emprestimo ? `<button class="btn sec bloco" style="margin-top:12px" onclick="materialAvulso()">${ico('mais')} Material não está no estoque: digitar</button>` : ''}
         <div id="itens-ret" style="margin-top:12px"></div>
       </div>
       <div class="card"><div class="campo"><label for="obs">Observação (opcional)</label>
@@ -1291,10 +1297,42 @@ function listarMateriaisRet() {
   };
   box.innerHTML = lista.length ? lista.map((m) => `<button onclick="addItem('${m.id}')"${Number(m.saldo_sienge) > 0 ? '' : ' style="opacity:.75"'}><span class="meio"><b>${esc(m.descricao)}</b><br>
     <small>Cód. ${esc(m.codigo_sienge ?? '—')} · ${esc(m.unidade)} · <span class="selo ${esc(m.categoria)}">${esc(m.categoria)}</span></small></span>${seloSaldo(m)}${ico('mais')}</button>`).join('')
-    : `<div class="vazio">Nenhum material encontrado.</div>`;
+    : `<div class="vazio">Nenhum material encontrado.${S.ret.emprestimo ? ' Use "Material não está no estoque: digitar" logo abaixo.' : ' Se for empréstimo (vai voltar), volte e escolha "Empréstimo" para poder digitar o material. Para cadastrar no Sienge, peça ao administrador.'}</div>`;
+}
+// Empréstimo de material que não está no estoque (ex.: chave Philips sem cadastro).
+// Não entra no saldo nem na baixa do Sienge; volta pela devolução normal.
+function materialAvulso() {
+  const digitado = ($('#busca-mat')?.value || '').trim();
+  const pre = /^\d+$/.test(digitado) ? '' : digitado;
+  abrirModal(`<h2>Material não cadastrado</h2>
+    <p class="dica" style="margin-top:0">Só para <b>empréstimo</b> de algo que não está no estoque do app. Não mexe no saldo nem no Sienge.
+      Se for material que precisa ser <b>cadastrado no Sienge</b>, peça ao administrador.</p>
+    <form onsubmit="event.preventDefault();confirmarMaterialAvulso()">
+      <div class="campo"><label for="ma-desc">Material</label><input type="text" id="ma-desc" maxlength="120" autocomplete="off" value="${esc(pre)}" placeholder="Ex.: Chave Philips média" required></div>
+      <div class="duas"><div class="campo"><label for="ma-qtd">Quantidade</label><input type="number" id="ma-qtd" inputmode="decimal" min="0" step="any" value="1"></div>
+        <div class="campo"><label for="ma-un">Unidade</label><select id="ma-un">${['un', 'pç', 'par', 'jg', 'm', 'kg', 'cx', 'l'].map((u) => `<option>${u}</option>`).join('')}</select></div></div>
+      <div class="linha-btns"><button type="button" class="btn sec" onclick="fecharModal()">Cancelar</button><button class="btn">Incluir</button></div>
+    </form>`);
+  setTimeout(() => $('#ma-desc')?.focus(), 50);
+}
+function confirmarMaterialAvulso() {
+  const descricao = $('#ma-desc').value.trim().replace(/\s+/g, ' ').toUpperCase();
+  const quantidade = Number(String($('#ma-qtd').value).replace(',', '.')) || 0;
+  const unidade = $('#ma-un').value;
+  if (descricao.length < 3) return toast('Escreva o nome do material.', 3000, 'erro');
+  if (!(quantidade > 0)) return toast('Informe a quantidade.', 3000, 'erro');
+  const q = semAcento(descricao);
+  const igual = S.materiais.find((m) => m.ativo && m.almoxarifado && semAcento(m.descricao) === q);
+  if (igual && confirm(`"${igual.descricao}" já está no estoque (cód. ${igual.codigo_sienge ?? '—'}). Usar o cadastro?`)) {
+    fecharModal(); S.ret.itens.push({ material: igual, quantidade }); return desenharItensRet();
+  }
+  fecharModal();
+  S.ret.itens.push({ material: { id: null, avulso: true, descricao, unidade, codigo_sienge: null, saldo_sienge: null }, quantidade });
+  $('#busca-mat').value = ''; $('#res-mat').hidden = true;
+  desenharItensRet();
 }
 function addItem(id) {
-  const ja = S.ret.itens.find((i) => i.material.id === id);
+  const ja = S.ret.itens.find((i) => i.material.id && i.material.id === id);
   if (ja) ja.quantidade = Number(ja.quantidade) + 1;
   else S.ret.itens.push({ material: matPorId(id), quantidade: 1 });
   $('#busca-mat').value = ''; $('#res-mat').hidden = true;
@@ -1305,7 +1343,7 @@ function desenharItensRet() {
   box.innerHTML = S.ret.itens.length ? S.ret.itens.map((i, k) => {
     const s = saldoEstimado(i.material);
     const aviso = s != null && i.quantidade > s ? `<span class="alerta-min">acima do saldo estimado (${fmtQ(s)})</span>` : '';
-    return `<div class="item-ret"><div class="meio"><b>${esc(i.material.descricao)}</b><small>Cód. ${esc(i.material.codigo_sienge ?? '—')} ${aviso}</small></div>
+    return `<div class="item-ret"><div class="meio"><b>${esc(i.material.descricao)}</b><small>${i.material.avulso ? '<span class="selo-avulso">não cadastrado · não vai pro Sienge</span>' : `Cód. ${esc(i.material.codigo_sienge ?? '—')}`} ${aviso}</small></div>
     <div class="qtd"><button onclick="mudarQtd(${k},-1)" aria-label="menos">−</button>
       <input type="number" inputmode="decimal" min="0" step="any" value="${i.quantidade}" onchange="S.ret.itens[${k}].quantidade=Number(this.value.replace(',','.'))||0;desenharItensRet()">
       <button onclick="mudarQtd(${k},1)" aria-label="mais">+</button><small>${esc(i.material.unidade)}</small></div></div>`;
@@ -1321,6 +1359,7 @@ function mudarQtd(k, d) {
 function irParaRubrica() {
   if (!S.ret.itens.length) return toast('Inclua pelo menos um material.', 3000, 'erro');
   if (S.ret.itens.some((i) => !(i.quantidade > 0))) return toast('Confira as quantidades.', 3000, 'erro');
+  if (!S.ret.emprestimo && S.ret.itens.some((i) => i.material.avulso)) return toast('Material não cadastrado só pode entrar em empréstimo. Tire o item ou volte e escolha "Empréstimo".', 5000, 'erro');
   S.ret.passo = 3; desenhar({ tela: 'retirada' });
 }
 async function concluirRetirada() {
@@ -1338,7 +1377,8 @@ async function salvarRetirada(foto, motivo) {
   const p = { id: r.id, colaborador_id: r.colaborador.id || null,
     colaborador_avulso: r.colaborador.avulso ? { nome: r.colaborador.nome, funcao: r.colaborador.funcao || '' } : null, rubrica_path: `retiradas/${r.id}.png`, observacao: r.obs || '',
     foto_path: foto ? `retiradas/${r.id}-foto.jpg` : null, foto_motivo: foto ? null : (motivo || null), emprestimo: !!r.emprestimo,
-    itens: r.itens.map((i) => ({ material_id: i.material.id, quantidade: Number(i.quantidade) })) };
+    itens: r.itens.map((i) => i.material.avulso ? { material_id: null, avulso: { descricao: i.material.descricao, unidade: i.material.unidade }, quantidade: Number(i.quantidade) }
+      : { material_id: i.material.id, quantidade: Number(i.quantidade) }) };
   try {
     await api.enviarRubrica(p.rubrica_path, await dataURLparaBlob(rubrica));
     if (foto) await api.enviarRubrica(p.foto_path, await dataURLparaBlob(foto));
@@ -1482,7 +1522,7 @@ async function verRetirada(id) {
   abrirModal(`<h2>${emp ? 'Empréstimo' : 'Retirada'} nº ${r.numero}</h2>
     <p style="margin-top:0"><b>${esc(r.colaborador_nome)}</b>${r.colaborador_avulso ? ' <span class="selo-avulso">não cadastrado</span>' : ''}<br><small>${esc(r.colaborador_funcao)}${r.colaborador_matricula ? ' · mat. ' + esc(r.colaborador_matricula) : ''} · ${fmtDataHora(r.criado_em)}</small></p>
     <table class="tabela"><thead><tr><th>Material</th><th>Cód.</th><th class="n">${emp ? 'Emprestado' : 'Qtde'}</th>${emp ? '<th class="n">Devolvido</th>' : ''}</tr></thead><tbody>
-      ${r.itens.map((i) => `<tr><td>${esc(i.descricao)}</td><td>${esc(i.codigo_sienge ?? '')}</td><td class="n">${fmtQ(i.quantidade)} ${esc(i.unidade)}</td>${emp ? `<td class="n">${fmtQ(i.devolvido || 0)}</td>` : ''}</tr>`).join('')}</tbody></table>
+      ${r.itens.map((i) => `<tr><td>${esc(i.descricao)}</td><td>${i.material_avulso ? '<span class="selo-avulso">não cadastrado</span>' : esc(i.codigo_sienge ?? '')}</td><td class="n">${fmtQ(i.quantidade)} ${esc(i.unidade)}</td>${emp ? `<td class="n">${fmtQ(i.devolvido || 0)}</td>` : ''}</tr>`).join('')}</tbody></table>
     ${emp ? blocoEmprestimo(r) : ''}
     ${r.observacao ? `<p class="dica">Obs.: ${esc(r.observacao)}</p>` : ''}
     <div class="duas" style="margin:12px 0"><div><small class="dica">Colaborador</small><div id="rub-c" style="min-height:40px"></div></div>
@@ -1509,7 +1549,7 @@ function blocoEmprestimo(r) {
   const devs = r.devolucoes || [];
   const nomeItem = (id) => r.itens.find((i) => i.id === id)?.descricao || '';
   const situacao = r.devolvida_em ? `Devolvido por completo em <b>${fmtDataHora(r.devolvida_em)}</b>.`
-    : r.convertida_em ? `Virou retirada em <b>${fmtDataHora(r.convertida_em)}</b> por ${esc(r.convertida_por || '')}: ${esc(r.convertida_motivo || '')}. O que não voltou entra na baixa do Sienge.`
+    : r.convertida_em ? `Virou retirada em <b>${fmtDataHora(r.convertida_em)}</b> por ${esc(r.convertida_por || '')}: ${esc(r.convertida_motivo || '')}. O que não voltou entra na baixa do Sienge${r.itens.some((i) => i.material_avulso) ? ' (menos o material não cadastrado)' : ''}.`
     : `<b>Falta devolver</b> · emprestado há ${diasDesde(new Date(r.criado_em).toLocaleDateString('en-CA', { timeZone: FUSO }))} dias.`;
   return `<p class="dica" style="margin:8px 0 0">${situacao}</p>
     ${devs.length ? `<p class="dica" style="margin:6px 0 0"><b>Devoluções:</b><br>${devs.map((d) => `${fmtDataHora(d.criado_em)} · ${fmtQ(d.quantidade)} ${esc(nomeItem(d.item_id))} · recebido por ${esc(d.recebido_por_nome)}${d.obs ? ` · ${esc(d.obs)}` : ''}`).join('<br>')}</p>` : ''}`;

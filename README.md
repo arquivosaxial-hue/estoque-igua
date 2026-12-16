@@ -104,6 +104,16 @@ Trocar `APP_VERSION` no `index.html` **e** `VERSION` no `sw.js` pelo mesmo núme
 - **Não vai voltar → virar retirada**: a parte não devolvida vira consumo e entra na baixa automática (REQ "EI" + nº), com a data do dia em que virou retirada.
 - O saldo estimado desconta o que está emprestado (o material não está na prateleira). A coluna "Emprestado" aparece em Estoque, e as exportações Excel/PDF mostram o emprestado na observação.
 
+## Empréstimo de material não cadastrado (desde v0.4.25)
+
+No **empréstimo**, se o material não está no estoque do app (ex.: chave Philips sem
+cadastro), o liberador toca em "Material não está no estoque: digitar" e escreve o nome,
+a quantidade e a unidade. O item fica marcado como "não cadastrado": não mexe no saldo e
+nunca vai para a baixa do Sienge, mas a devolução funciona normalmente. Retirada
+(consumo) continua só com material cadastrado. O administrador vê na tela inicial o que
+está emprestado sem cadastro; se precisar cadastrar no Sienge, o liberador pede a ele.
+Banco: `sql/14-emprestimo-material-avulso.sql`.
+
 ## Abrir sem internet (desde v0.4.24)
 
 Depois de cada carga com internet, o app guarda no aparelho (`localStorage`, chave `ei_offline_v1`)
