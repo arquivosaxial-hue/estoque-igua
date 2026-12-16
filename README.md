@@ -104,6 +104,12 @@ Trocar `APP_VERSION` no `index.html` **e** `VERSION` no `sw.js` pelo mesmo núme
 - **Não vai voltar → virar retirada**: a parte não devolvida vira consumo e entra na baixa automática (REQ "EI" + nº), com a data do dia em que virou retirada.
 - O saldo estimado desconta o que está emprestado (o material não está na prateleira). A coluna "Emprestado" aparece em Estoque, e as exportações Excel/PDF mostram o emprestado na observação.
 
+## Devolução pelo liberador (desde v0.4.26)
+
+O liberador registra a devolução dos empréstimos que **ele mesmo liberou** (Empréstimos →
+abrir o empréstimo → "Registrar devolução"). "Virar retirada" e cancelar continuam só com
+almoxarifado/admin. Banco: `sql/15-devolucao-pelo-liberador.sql`.
+
 ## Empréstimo de material não cadastrado (desde v0.4.25)
 
 No **empréstimo**, se o material não está no estoque do app (ex.: chave Philips sem

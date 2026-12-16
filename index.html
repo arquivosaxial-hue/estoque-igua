@@ -279,7 +279,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 //  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
 //  (o GitHub confere — workflow "Conferir versão").
 // ============================================================
-const APP_VERSION = 'v0.4.25';
+const APP_VERSION = 'v0.4.26';
 const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
 const FUSO = 'America/Sao_Paulo';
@@ -665,6 +665,7 @@ const Demo = {
   async emprestimos() { return this.d.retiradas.filter((r) => r.emprestimo && !r.cancelada_em).map((r) => ({ ...r, devolucoes: r.devolucoes || [] })); },
   async devolverEmprestimo(id, itens, obs) {
     const r = this.d.retiradas.find((x) => x.id === id), eu = this._eu();
+    if (eu?.papel === 'liberador' && r.almoxarife_id !== eu.id) throw new Error('Você só registra devolução dos empréstimos que você liberou.');
     itens.forEach((d) => { const i = r.itens.find((x) => x.id === d.item_id); if (!i || !(d.quantidade > 0)) return; if (d.quantidade > i.quantidade - (i.devolvido || 0) + 1e-9) throw new Error('Quantidade devolvida maior que a emprestada.');
       i.devolvido = (i.devolvido || 0) + d.quantidade; (r.devolucoes ||= []).push({ item_id: i.id, quantidade: d.quantidade, recebido_por_nome: eu.nome, obs: obs || '', criado_em: new Date().toISOString() }); });
     const completo = r.itens.every((i) => i.quantidade - (i.devolvido || 0) <= 1e-9);
@@ -1518,7 +1519,8 @@ async function verRetirada(id) {
   const r = (S.listaEmp || []).find((x) => x.id === id) || (S.listaRet || []).find((x) => x.id === id) || (S.listaColab || []).find((x) => x.id === id);
   if (!r) return;
   const emp = r.emprestimo;
-  const podeDevolver = empAberto(r) && !ehLiberador();
+  const podeDevolver = empAberto(r) && (!ehLiberador() || r.almoxarife_id === S.perfil?.id);   // liberador: só o que ele liberou
+  const podeConverter = empAberto(r) && !ehLiberador();
   abrirModal(`<h2>${emp ? 'Empréstimo' : 'Retirada'} nº ${r.numero}</h2>
     <p style="margin-top:0"><b>${esc(r.colaborador_nome)}</b>${r.colaborador_avulso ? ' <span class="selo-avulso">não cadastrado</span>' : ''}<br><small>${esc(r.colaborador_funcao)}${r.colaborador_matricula ? ' · mat. ' + esc(r.colaborador_matricula) : ''} · ${fmtDataHora(r.criado_em)}</small></p>
     <table class="tabela"><thead><tr><th>Material</th><th>Cód.</th><th class="n">${emp ? 'Emprestado' : 'Qtde'}</th>${emp ? '<th class="n">Devolvido</th>' : ''}</tr></thead><tbody>
@@ -1532,7 +1534,7 @@ async function verRetirada(id) {
     <p>${r.cancelada_em ? `<span class="selo cinza">Cancelada em ${fmtDataHora(r.cancelada_em)}</span> ${esc(r.cancelada_motivo || '')}`
       : `${seloRet(r)} ${r.sienge_movimento ? `mov. ${esc(r.sienge_movimento)} em ${fmtData(r.sienge_data)}` : ''} ${r.sienge_erro ? `<br><small style="color:var(--vermelho)">${esc(r.sienge_erro)}</small>` : ''}`}</p>
     <div class="linha-btns">${podeDevolver ? `<button class="btn peq" onclick="devolverEmprestimo('${r.id}')">${ico('ok')} Registrar devolução</button>
-        <button class="btn sec peq" onclick="converterEmprestimo('${r.id}')">Não vai voltar → virar retirada</button>` : ''}
+        ${podeConverter ? `<button class="btn sec peq" onclick="converterEmprestimo('${r.id}')">Não vai voltar → virar retirada</button>` : ''}` : ''}
       ${ehAdmin() && !r.cancelada_em && r.sienge_status !== 'lancada' && !(emp && (r.devolvida_em || (r.itens || []).some((i) => Number(i.devolvido) > 0))) ? `<button class="btn perigo peq" onclick="cancelarRetirada('${r.id}')">Cancelar ${emp ? 'empréstimo' : 'retirada'}</button>` : ''}
       <button class="btn sec peq" onclick="fecharModal()">Fechar</button></div>`);
   try {
@@ -1587,7 +1589,7 @@ function listarEmprestimos() {
       <span class="meio"><b>nº ${r.numero} · ${esc(r.colaborador_nome)}</b><small>${r.itens.map((i) => `${fmtQ(i.quantidade)} ${esc(i.unidade)} ${esc(i.descricao)}${Number(i.devolvido) > 0 && faltaDevolver(i) > 1e-9 ? ` (falta ${fmtQ(faltaDevolver(i))})` : ''}`).join(' · ')}</small></span>
       <span class="lado">${fmtData(r.criado_em)}${empAberto(r) ? `<br><small>há ${dias(r)} dias</small>` : ''}<br>${seloRet(r)}</span>
     </button>`).join('') : `<div class="vazio">${S.empVer === 'todos' ? 'Nenhum empréstimo registrado.' : 'Nenhum empréstimo pendente de devolução.'}</div>`}</div>
-    <p class="dica">Empréstimo não dá baixa no Sienge. ${ehLiberador() ? 'A devolução é registrada pelo almoxarifado.' : 'Na devolução, abra o empréstimo e toque em "Registrar devolução". Se o material não vai voltar, use "Não vai voltar → virar retirada": a parte não devolvida entra na baixa automática.'}</p>`;
+    <p class="dica">Empréstimo não dá baixa no Sienge. ${ehLiberador() ? 'Quando o material voltar, abra o empréstimo e toque em "Registrar devolução" (só nos que você liberou). Se não vai voltar, avise o almoxarifado.' : 'Na devolução, abra o empréstimo e toque em "Registrar devolução". Se o material não vai voltar, use "Não vai voltar → virar retirada": a parte não devolvida entra na baixa automática.'}</p>`;
 }
 function devolverEmprestimo(id) {
   const r = (S.listaEmp || []).find((x) => x.id === id) || (S.listaRet || []).find((x) => x.id === id) || (S.listaColab || []).find((x) => x.id === id);
