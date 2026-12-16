@@ -279,7 +279,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--axial);b
 //  Ao publicar mudança: suba APP_VERSION aqui E a VERSION no sw.js
 //  (o GitHub confere — workflow "Conferir versão").
 // ============================================================
-const APP_VERSION = 'v0.4.23';
+const APP_VERSION = 'v0.4.24';
 const SUPABASE_URL = 'https://ghnmmgnpnxisjsjjimul.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dN8ZNrUTY15sbg-dsG9RUA_59fMvZKZ';   // pública (NUNCA a sb_secret_ / service_role)
 const FUSO = 'America/Sao_Paulo';
@@ -377,7 +377,8 @@ const SB = {
   db: null,
   iniciar() { this.db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY); },
   async perfilAtual() {
-    const { data: { session } } = await this.db.auth.getSession();
+    const { data: { session }, error: es } = await this.db.auth.getSession();
+    if (es && (ehErroDeRede(es) || /retryable/i.test(es.name || ''))) throw es;   // sem internet: não é "deslogado"
     if (!session) return null;
     const { data, error } = await this.db.from('perfis').select('*').eq('id', session.user.id).maybeSingle();
     if (error) throw error;
@@ -791,7 +792,51 @@ const Fila = {
     if (pilha[pilha.length - 1]?.tela === 'home') desenhar(pilha[pilha.length - 1]);
   },
 };
-window.addEventListener('online', () => Fila.enviar());
+
+// ============================================================
+//  DADOS GUARDADOS NO APARELHO — para abrir o app sem internet
+//  (perfil, colaboradores, materiais e o que falta baixar no Sienge).
+//  Apagados ao sair da conta.
+// ============================================================
+const OFF_K = 'ei_offline_v1';
+const Offline = {
+  ler() { try { return JSON.parse(localStorage.getItem(OFF_K)) || null; } catch { return null; } },
+  guardar(parte) {
+    if (DEMO || !S.perfil) return;
+    const atual = this.ler();
+    const base = atual && atual.uid === S.perfil.id ? atual : { uid: S.perfil.id };
+    try { localStorage.setItem(OFF_K, JSON.stringify({ ...base, ...parte, perfil: S.perfil, quando: new Date().toISOString() })); }
+    catch { /* sem espaço: segue sem a cópia */ }
+  },
+  apagar() { localStorage.removeItem(OFF_K); },
+  // Usa a cópia guardada; devolve true se deu para abrir assim.
+  usar() {
+    const c = this.ler();
+    if (!c || !c.perfil || !c.colaboradores || !c.materiais) return false;
+    S.perfil = c.perfil; S.colaboradores = c.colaboradores; S.materiais = c.materiais;
+    if (c.pend) aplicarPendentes(c.pend.m, c.pend.e);
+    S.offline = c.quando;
+    return true;
+  },
+  // Voltou a internet: confere o login, recarrega as listas e envia a fila.
+  async reconectar() {
+    if (S.offline) {
+      try {
+        const p = await api.perfilAtual();
+        if (!p || !p.ativo || p.removido_em) {
+          S.offline = null; S.perfil = null; this.apagar();
+          toast('Seu acesso precisa ser confirmado: entre de novo. As retiradas guardadas continuam no aparelho.', 8000, 'erro');
+          pilha = [{ tela: 'login', params: {} }]; history.replaceState(pilha[0], ''); return telaLogin();
+        }
+        S.perfil = p; await carregarBase(); S.offline = null; saldoPendente = null;
+        toast('Internet de volta: dados atualizados.', 3000, 'ok');
+      } catch { return; }      // ainda sem internet de verdade
+    }
+    await Fila.enviar();
+    if (pilha[pilha.length - 1]?.tela === 'home') desenhar(pilha[pilha.length - 1]);
+  },
+};
+window.addEventListener('online', () => Offline.reconectar());
 
 // ============================================================
 //  ESTADO E NAVEGAÇÃO
@@ -872,6 +917,8 @@ function fecharModal() { pararCamera(); $('#camada').innerHTML = ''; }
 async function carregarBase() {
   const [c, m] = await Promise.all([api.colaboradores(), api.materiais()]);
   S.colaboradores = c; S.materiais = m;
+  Offline.guardar({ colaboradores: c, materiais: m });
+  carregarPendentes().catch(() => {});   // também guarda o que falta baixar (saldo estimado offline)
 }
 
 // ============================================================
@@ -966,7 +1013,10 @@ async function esqueciSenha() {
 }
 async function sair() {
   if (Fila.ler().length && !confirm('Há retiradas guardadas neste aparelho esperando internet. Se sair, elas continuam guardadas e serão enviadas no próximo login. Sair?')) return;
-  await api.sair(); S.perfil = null; pilha = [{ tela: 'login', params: {} }]; history.replaceState(pilha[0], ''); telaLogin();
+  if (S.offline && !confirm('Sem internet agora: depois de sair, só dá para entrar de novo quando o sinal voltar. Sair mesmo assim?')) return;
+  Offline.apagar(); S.offline = null;
+  try { await api.sair(); } catch { /* sem internet: a sessão local é apagada mesmo assim */ }
+  S.perfil = null; pilha = [{ tela: 'login', params: {} }]; history.replaceState(pilha[0], ''); telaLogin();
 }
 
 // ============================================================
@@ -980,6 +1030,7 @@ function telaHome() {
     `<button class="acao ${classe}" style="${cor}" onclick="ir('${tela}')"><span class="bolha">${ico(icone)}</span><span><b>${titulo}</b><small>${sub}</small></span></button>`;
   app().innerHTML = `${topo({ titulo: 'Estoque Iguá', sub: `${S.perfil.nome} · ${esc(S.perfil.funcao || PAPEIS[S.perfil.papel] || '')}`, voltarBtn: false })}
   <main class="pagina">
+    ${S.offline ? `<div class="alerta amarelo">${ico('nuvem')}<div><b>Sem internet: modo offline.</b> Dá para fazer retiradas e empréstimos; eles ficam guardados e são enviados quando o sinal voltar. Saldos e listas de ${esc(fmtDataHora(S.offline))}.<br><button class="btn peq sec" style="margin-top:8px" onclick="Offline.reconectar()">Tentar reconectar</button></div></div>` : ''}
     ${fila.length ? `<div class="alerta amarelo">${ico('nuvem')}<div><b>${fila.length} retirada(s) guardada(s) neste aparelho</b> esperando internet.
       ${fila.some((f) => f.erro) ? `<br>Problema: ${esc(fila.find((f) => f.erro).erro)}` : ''}<br><button class="btn peq sec" style="margin-top:8px" onclick="Fila.enviar()">Tentar enviar agora</button></div></div>` : ''}
     <div id="home-emp-alerta"></div>
@@ -1089,10 +1140,18 @@ async function salvarMinhaRubrica() {
 let saldoPendente = null;   // material_id -> quantidade retirada ainda não baixada no Sienge
 let saldoEmprestado = {};   // material_id -> quantidade emprestada e ainda não devolvida
 async function carregarPendentes() {
+  if (S.offline) { const c = Offline.ler(); aplicarPendentes(c?.pend?.m || {}, c?.pend?.e || {}); return saldoPendente; }
   const r = await api.retiradas({ pendentes: true });
   const m = {}, e = {};
   const somar = (alvo, id, q) => { if (q > 1e-9) alvo[id] = (alvo[id] || 0) + q; };
   r.forEach((x) => x.itens.forEach((i) => somar(x.emprestimo && !x.convertida_em ? e : m, i.material_id, Number(i.quantidade) - Number(i.devolvido || 0))));
+  Offline.guardar({ pend: { m, e } });
+  return aplicarPendentes(m, e);
+}
+// Junta o que está no servidor com as retiradas guardadas no aparelho (fila).
+function aplicarPendentes(srvM, srvE) {
+  const m = { ...srvM }, e = { ...srvE };
+  const somar = (alvo, id, q) => { if (q > 1e-9) alvo[id] = (alvo[id] || 0) + q; };
   Fila.ler().forEach((f) => f.p.itens.forEach((i) => somar(f.p.emprestimo ? e : m, i.material_id, Number(i.quantidade))));
   saldoPendente = m; saldoEmprestado = e;
   return m;
@@ -2793,11 +2852,15 @@ function registrarSW() {
     if (recuperando) toast('Não consegui abrir o link de nova senha. Peça outro em "Esqueci minha senha".', 9000, 'erro');
     if (S.perfil && (!S.perfil.ativo || S.perfil.removido_em)) { await api.sair(); S.perfil = null; }
     if (S.perfil) await carregarBase();
-  } catch (e) { S.perfil = null; toast(traduzErro(e), 5000, 'erro'); }
+  } catch (e) {
+    S.perfil = null;
+    if (!DEMO && ehErroDeRede(e) && Offline.usar()) toast('Sem internet: abrindo com os dados guardados no aparelho.', 5000);
+    else toast(traduzErro(e), 5000, 'erro');
+  }
   const estado = { tela: S.perfil ? 'home' : 'login', params: {} };
   history.replaceState(estado, ''); pilha = [estado];
   desenhar(estado);
-  if (S.perfil) Fila.enviar();
+  if (S.perfil && !S.offline) Fila.enviar();
 })();
 </script>
 </body>

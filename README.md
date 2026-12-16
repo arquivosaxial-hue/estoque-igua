@@ -103,3 +103,11 @@ Trocar `APP_VERSION` no `index.html` **e** `VERSION` no `sw.js` pelo mesmo núme
 - **Registrar devolução**: só almoxarife ou admin, sem rubrica. Pode ser parcial; fica registrado quem recebeu e quando.
 - **Não vai voltar → virar retirada**: a parte não devolvida vira consumo e entra na baixa automática (REQ "EI" + nº), com a data do dia em que virou retirada.
 - O saldo estimado desconta o que está emprestado (o material não está na prateleira). A coluna "Emprestado" aparece em Estoque, e as exportações Excel/PDF mostram o emprestado na observação.
+
+## Abrir sem internet (desde v0.4.24)
+
+Depois de cada carga com internet, o app guarda no aparelho (`localStorage`, chave `ei_offline_v1`)
+o perfil, os colaboradores, os materiais e o que falta baixar no Sienge. Se o app for aberto sem
+sinal, ele usa essa cópia, mostra o aviso "modo offline" e deixa fazer retiradas e empréstimos, que
+vão para a fila do aparelho (`ei_fila_v1`). Quando a internet volta, confere o login, recarrega as
+listas e envia a fila. A cópia é apagada ao sair da conta. Consultas e relatórios continuam precisando de internet.
