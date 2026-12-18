@@ -72,7 +72,14 @@ class Sienge {
     const url = `${this.base}${caminho}?${new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]))}`;
     for (let tentativa = 0; tentativa < 3; tentativa++) {
       await this.vez();
-      const r = await fetch(url, { headers: this.cab, signal: AbortSignal.timeout(60_000) });
+      // leitura pode repetir: se o Sienge travar (lentidão passageira), tenta de novo em vez de desistir
+      let r: Response;
+      try { r = await fetch(url, { headers: this.cab, signal: AbortSignal.timeout(35_000) }); }
+      catch (e) {
+        if (tentativa === 2) throw new Error(`Sienge não respondeu em ${caminho} (3 tentativas): ${e instanceof Error ? e.message : e}`);
+        await dormir(3000);
+        continue;
+      }
       if (r.status === 429) {
         const ra = Number(r.headers.get('Retry-After') || 65);
         if (ra > 40 || tentativa === 2) throw new Error(`Sienge sem cota agora (429) em ${caminho}`);
